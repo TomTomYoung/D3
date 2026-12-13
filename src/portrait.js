@@ -26,7 +26,8 @@ function unwrap(source){
   }
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));return g;
 }
-function paint(c,f,m){
+function paint(c,f,m,model){
+  const inked=model&&model!=='classic';
   const k='#262234',dark='#201e30',pink='#bd535b';
   c.setTransform(1,0,0,1,0,0);
   c.fillStyle='white';c.fillRect(0,0,768,768);
@@ -39,6 +40,7 @@ function paint(c,f,m){
   const smile=f.smile/100,mouth=Math.max(f.mouth/100,m.talk||0),brow=f.brow/100;
   for(const side of [-1,1]){
     c.save();c.scale(side,1);c.translate(3.48,8.08);
+    if(inked)c.scale(1.045,model==='mini'?1.22:model==='manga'?.86:1.11);
     const open=(side===-1?f.eyeR:f.eyeL)/100*(1-(m.blink||0));
     const high=1.47*open,low=1.53*open;
     const outer=.31-.22*brow;
@@ -56,6 +58,11 @@ function paint(c,f,m){
       grad.addColorStop(0,dark);grad.addColorStop(.67,f.iris);grad.addColorStop(1,'#82d5db');
       oval(x,y,1.28,1.71,k);oval(x,y,1.14,1.55,grad);oval(x,y+.26,.62,1.06,dark);
       oval(x-.38*side,y+.73,.37,.39,'white');oval(x+.52*side,y-.59,.16,.15,'#fafaff');
+      if(inked){
+        c.beginPath();c.moveTo(x-.65,y-.93);c.quadraticCurveTo(x,y-1.45,x+.61,y-.92);
+        stroke('#b0f4ee',.105);oval(x-.53*side,y-.56,.09,.11,'white');
+        oval(x+.75*side,y+.32,.22,.11,'#fafaff');
+      }
       c.restore();
       c.beginPath();c.moveTo(.64,-low*.88);c.quadraticCurveTo(1.54,-low*.72,1.91,outer);stroke(k,.1);
     }
@@ -64,6 +71,10 @@ function paint(c,f,m){
     c.beginPath();c.moveTo(1.53,outer+high*.46);c.lineTo(1.98,outer+high*.49+.26);stroke(k,.17);
     c.beginPath();c.moveTo(-1.83,2.63+1.18*brow);c.quadraticCurveTo(.16,3.67+.61*brow,1.86,2.95-.21*brow);stroke(k,.24);
     c.restore();
+  }
+  if(inked){
+    c.beginPath();c.moveTo(-.06,5.85);c.lineTo(-.23,5.47);c.lineTo(.035,5.36);
+    stroke('#c78670',.117);
   }
   const y=2.57,wide=1.62+.44*smile-.48*mouth+Math.max(0,smile)*.38;
   c.beginPath();c.moveTo(-wide,y+.65*smile);
@@ -76,7 +87,7 @@ function paint(c,f,m){
   else stroke(pink,.175);
 }
 
-function hairGeometry(style){
+function hairGeometry(style,inked){
   const coords=[],indices=[],colors=[];
   const length=style==='short'?5.2:style==='long'?31:14;
   // Layered curved locks follow the cranium and taper below the hairline.
@@ -109,8 +120,8 @@ function hairGeometry(style){
       const height=front?.935+.108*Math.sin(i*7.6):1.99+.1*Math.cos(5*i);
       const t=.09+height*v-.09*v;
       const curve=Math.sin(u*Math.PI);
-      const shine=.33*Math.exp(-Math.pow((t-.56-.014*Math.sin(i*7))/.055,2));
-      return surface(a,t,front?11:len,1.015+.04*curve+.018*v,.84+.24*curve+shine+.08*Math.sin(i*8));
+      const shine=(inked?1.12:.33)*Math.exp(-Math.pow((t-.56-.014*Math.sin(i*7))/.055,2));
+      return surface(a,t,front?11:len,1.015+.04*curve+.018*v,(inked?.61+.56*curve:.84+.24*curve)+shine+.08*Math.sin(i*8));
     });
   }
   const g=new T.BufferGeometry();g.setIndex(indices);
@@ -121,12 +132,12 @@ export function makeFace({item,head,skullMesh,mesh,geometry,shell}){
   const canvas=document.createElement('canvas');canvas.width=canvas.height=768;
   const ctx=canvas.getContext('2d'),texture=new T.CanvasTexture(canvas);
   texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
-  skullMesh.geometry=geometry('unwrapped'+item.sex,()=>unwrap(skullMesh.geometry));
+  skullMesh.geometry=geometry('unwrapped'+item.sex+item.model,()=>unwrap(skullMesh.geometry));
   const faceMat=shell.clone();faceMat.map=texture;skullMesh.material=faceMat;
   const hairMat=new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.64});
   faceMat.emissive.set(0x262222);faceMat.emissiveMap=texture;
   const style=item.face.hair;
-  const hair=style==='none'?null:mesh(head,geometry('hair'+style,()=>hairGeometry(style)),hairMat);
+  const hair=style==='none'?null:mesh(head,geometry('hair'+style+item.model,()=>hairGeometry(style,item.model!=='classic')),hairMat);
   let previous='';
   return {
     sync(motion){
@@ -135,7 +146,7 @@ export function makeFace({item,head,skullMesh,mesh,geometry,shell}){
       hairMat.color.set(face.hairColor);
       if(hair)hair.rotation.z=motion.sway||0;
       const signature=JSON.stringify([face,motion.blink||0,motion.talk||0]);
-      if(previous!==signature){paint(ctx,face,motion);texture.needsUpdate=true;previous=signature;}
+      if(previous!==signature){paint(ctx,face,motion,item.model);texture.needsUpdate=true;previous=signature;}
     },
     dispose(){texture.dispose();faceMat.dispose();hairMat.dispose();}
   };

@@ -1,3 +1,5 @@
+import {handDefaults,buildHand,newHandParts} from './hands.js';
+import {illustrated,proportions,illustrate,sculptSkull} from './manga.js';
 import {dress,outfit} from './wardrobe.js';
 import {faceDefaults,makeFace} from './portrait.js';
 import * as T from 'three';
@@ -35,17 +37,39 @@ export const poses=[
   ['stand','直立'],['walk','歩く'],['run','走る'],['jump','ジャンプ'],
   ['sit','座る'],['low','しゃがむ'],['think','考える'],['wave','手を振る']
 ];
-export const handStyles={'開く':[5,0,0,1,2],'握る':[83,98,100,100,98],'指す':[55,0,93,96,95],'ピース':[66,0,0,97,100],'自然':[32,21,26,32,38]};
+export const handStyles={
+  '開く':[5,0,0,1,2],'握る':[83,98,100,100,98],'指す':[55,0,93,96,95],'ピース':[66,0,0,97,100],'自然':[32,21,26,32,38],
+  'つまむ':[45,50,58,67,78],'OK':[44,44,8,13,24],'グッド':[0,100,100,100,100],'招く':[32,67,70,67,61],'そろえる':[20,0,0,0,0]
+};
+// The thumb opposes the fingers by rotating across the palm. The five
+// values describe base spread, opposition, base flexion and two hinges.
+const gestures={
+  '握る':[[-48,76,-19,29,71]],'グッド':[[-20,19,-9,3,1]],
+  '開く':[[-42,29,-10,6,3]],'指す':[[-44,67,-13,48,47]],
+  'ピース':[[-41,72,-3,52,43]],'自然':[[-22,36,3,16,13]],
+  'そろえる':[[-19,40,-11,5,8]],'招く':[[-31,55,-1,22,12]],
+  'つまむ':[[-28.7,33.4,15,10.9,13.4],[2.1,-2.8,46.4,60.9,60.4]],
+  'OK':[[-30.1,40.4,11.2,5.3,5.4],[-4,-8.6,32.9,82.9,40.7]]
+};
 export function curl(angles,s,i,amount,spread=0){
   const sign=s==='R'?-1:1;
   const a=amount/100;
-  const flex=i?[78,100,67]:[69,29,22];
-  for(let k=0;k<3;k++){
-    angles[s+i+k]=[k?0:i?spread:-36+a*32,k||i?0:sign*(17-62*a),sign*(-flex[k]*a+(i?0:k?0:-10))];
+  if(!i){
+    angles[s+'00']=[-37-a*11,-sign*(27+a*49),sign*(8+a*11)];
+    angles[s+'01']=[0,0,-sign*29*a];
+    angles[s+'02']=[0,0,-sign*71*a];return;
   }
+  for(let k=0;k<3;k++)angles[s+i+k]=[k?0:spread,0,-sign*[78,100,67][k]*a];
 }
 export function handShape(angles,s,name){
-  handStyles[name].forEach((v,i)=>curl(angles,s,i,v,name==='ピース'?[0,-14,11,0,0][i]:name==='開く'?[0,-10,-3,6,16][i]:[0,-2,0,1,3][i]));
+  const spread=({'ピース':[0,-14,11,0,0],'開く':[0,-10,-3,6,16],'OK':[0,0,-6,4,14],'そろえる':[0,0,0,0,0]})[name]||[0,-2,0,1,3];
+  handStyles[name].forEach((v,i)=>curl(angles,s,i,v,spread[i]));
+  const sign=s==='R'?1:-1;
+  gestures[name].forEach(([x,y,z,a,b],i)=>{
+    angles[s+i+0]=[x,y*sign,z*sign];
+    angles[s+i+1]=[0,0,a*sign];
+    angles[s+i+2]=[0,0,b*sign];
+  });
 }
 export function mirrorPose(angles){
   const result={};
@@ -96,7 +120,7 @@ export function preset(key){
   return a;
 }
 export function newDoll(id,key='run'){
-  return {id,type:'doll',sex:'neutral',build:'regular',outfit:outfit(),face:faceDefaults(),name:'素体 '+String(id).padStart(2,'0'),visible:true,pos:[0,0,0],size:1,shape:{head:1,shoulders:1,pelvis:1,arms:1,legs:1,build:1},color:'#ede9df',pose:key,angles:preset(key)};
+  return {id,type:'doll',model:'classic',handOnly:null,hands:handDefaults(),sex:'neutral',build:'regular',outfit:outfit(),face:faceDefaults(),name:'素体 '+String(id).padStart(2,'0'),visible:true,pos:[0,0,0],size:1,shape:{head:1,shoulders:1,pelvis:1,arms:1,legs:1,build:1},color:'#ede9df',pose:key,angles:preset(key)};
 }
 
 // Local coordinates in centimetres. Each profile row describes a horizontal
@@ -126,12 +150,24 @@ function profile(rows,n=28){
   g.computeVertexNormals();return g;
 }
 const mat=(color,roughness=.69,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
-const hinge=mat(0x86868a,.49,.18), inset=mat(0x545659,.42,.38), cap=mat(0xb9b9b4,.39,.26);
+const metal=mat(0x86868a,.49,.18), inset=mat(0x545659,.42,.38), cap=mat(0xb9b9b4,.39,.26);
 const faceMat=mat(0x797975);
 const unitBall=geometry('ball',()=>new T.SphereGeometry(1,28,20));
 export function createRig(item){
   const nodes={},parts=[],pickable=[],soles=[],tips={};
-  const shell=mat(item.color);
+  const shell=mat(item.color),styled=illustrated(item),hinge=styled?shell:metal;
+  const details=item.hands?.detail||item.handOnly?newHandParts():null;
+  let previousDigits;
+  const syncHands=()=>{
+    if(!details)return;
+    details.nail.color.copy(shell.color).lerp(new T.Color('#efa99b'),.38);
+    details.line.color.copy(shell.color).multiplyScalar(.52);
+    // Local finger geometry is independent of camera, arm, and wrist motion.
+    const digits=Object.keys(nodes).filter(id=>/^.[0-4][0-2]$/.test(id)).map(id=>item.angles[id].join(',')).join('|');
+    if(digits!==previousDigits){
+      details.updates.forEach(update=>update());previousDigits=digits;
+    }
+  };
   const node=(id,parent,x=0,y=0,z=0)=>{
     const group=new T.Group();group.name=id;nodes[id]=group;
     group.position.set(x,y,z);
@@ -149,11 +185,26 @@ export function createRig(item){
   };
   const form=(parent,key,rows,m=shell,n=32)=>mesh(parent,geometry(key,()=>profile(rows,n)),m);
   const bearing=(parent,sign,w,r)=>{
+    if(styled)return;
     ball(parent,sign*w,0,0,.44,r,r,inset);
     ball(parent,sign*(w+.25),0,0,.32,r*.78,r*.78,cap);
     ball(parent,sign*(w+.51),0,0,.13,r*.26,r*.26,inset);
   };
-  const sh=item.shape, B=sh.build, W=sh.shoulders, H=sh.pelvis, A=sh.arms, L=sh.legs;
+  if(item.handOnly){
+    const s=item.handOnly;
+    const root=node('root'),base=new T.Group();root.add(base);
+    base.rotation.set(0,(s==='R'?-1:1)*Math.PI/2,Math.PI,'YXZ');
+    const hand=node(s+'hand',base);
+    buildHand({s,item,node,hand,mesh,shell,tips,details});
+    const sync=()=>{
+      root.scale.setScalar(item.size);root.position.fromArray(item.pos);
+      for(const [id,b] of Object.entries(nodes))b.rotation.set(...item.angles[id].map(q=>q*DEG),'YXZ');
+      root.updateMatrixWorld(true);shell.color.set(item.color);syncHands();
+    };
+    sync();
+    return {root,nodes,parts,pickable,soles,shell,sync,tips,item,dispose(){details.dispose();shell.dispose();}};
+  }
+  const sh=proportions(item), B=sh.build, W=sh.shoulders, H=sh.pelvis, A=sh.arms, L=sh.legs;
   const female=item.sex==='female',male=item.sex==='male',waistScale=female?.91:male?1.06:1;
   const root=node('root'),hip=node('hip',root);
   form(hip,'hip',[[-9,3,4],[-7,9,8,-1],[-4,13.6,10,-1],[1,15,10.8,-1],[6,14,10],[9,12.6,8.7],[10,11,8]]).scale.set(H,1,B);
@@ -167,18 +218,20 @@ export function createRig(item){
   const neck=node('neck',chest,0,26);
   ball(neck,0,1,0,5.6,3.3,5.4,hinge);
   form(neck,'neck',[[1.6,5.3,5.1],[5,4.8,4.6,.2],[10,4.5,4.8,1]]);
-  const head=node('head',neck,0,10,.8);
+  const head=node('head',neck,0,styled?9:10,.8);
   head.scale.setScalar(sh.head);
-  ball(head,0,0,0,4.3,4.2,4.4,hinge);
+  if(styled)ball(head,0,1.15,.1,3.82,3.54,3.95,hinge);
+  else ball(head,0,0,0,4.3,4.2,4.4,hinge);
   const skull=[[-2.1,1.9,2.8,6],[-1,3.9,4.8,4.65],[1.8,6.1,7.8,2.1],[5.4,7.35,9.85,.1],[8.4,7.7,10.25,-.4],[11,7.95,10.5,-.4],[14.4,7.5,9.8,-.65],[17.2,6.2,8.3,-.8],[19.3,4.2,5.6,-.9],[20.5,1.3,1.7,-1],[20.6,.1,.1,-1]];
   if(male){skull[1][1]=4.9;skull[2][1]=6.7;}
   if(female){skull[1][1]=3.5;skull[2][1]=5.8;}
-  const skullMesh=form(head,'skull'+item.sex,skull,shell,64);
+  if(styled)sculptSkull(skull,item.model);
+  const skullMesh=form(head,'skull'+item.sex+item.model,skull,shell,64);
   if(item.face?.enabled){
-    form(head,'smallNose',[[4.98,.46,.4,9.85],[5.48,.7,.84,10.03],[6.08,.53,.58,9.97],[7.95,.3,.37,9.8]],shell,18);
+    if(!styled)form(head,'smallNose',[[4.98,.46,.4,9.85],[5.48,.7,.84,10.03],[6.08,.53,.58,9.97],[7.95,.3,.37,9.8]],shell,18);
   }else form(head,'nose',[[4.9,1,1,9.8],[5.55,1.32,1.65,10],[6.35,1.12,1.38,10],[9.4,.75,.68,9.6]],shell,18);
   const guide=(key,points)=>mesh(head,geometry(key,()=>new T.TubeGeometry(new T.CatmullRomCurve3(points),60,.112,6,false)),faceMat);
-  if(!item.face?.enabled)guide('meridian'+item.sex,skull.map(([y,,d,z])=>new T.Vector3(0,y,z+d+.037)));
+  if(!item.face?.enabled)guide('meridian'+item.sex+item.model,skull.map(([y,,d,z])=>new T.Vector3(0,y,z+d+.037)));
   if(!item.face?.enabled)guide('eyes',Array.from({length:41},(_,i)=>{
     const a=i*Math.PI/40-Math.PI/2;return new T.Vector3(Math.sin(a)*7.78,8.55,Math.cos(a)*10.35-.4);
   }));
@@ -194,20 +247,25 @@ export function createRig(item){
     ball(elbow,0,0,0,3.95*B,4.04*B,4.16*B,hinge);bearing(elbow,d,3.83*B,1.8);
     form(elbow,'forearm',[[-1.7,3.76,3.65],[-4,4.37,4.57,.31],[-7,4.47,4.94,.58],[-11,4.13,4.41,.58],[-18,2.86,3.29,.32],[-23,2.36,2.84],[-24.2,2.18,2.75]]).scale.set(B,A,B);
     const hand=node(s+'hand',elbow,0,-25.6*A);
-    ball(hand,0,0,0,2.43,2.58,2.97,hinge);
-    form(hand,'palm',[[-.7,1.95,2.84],[-2.6,2.13,3.46],[-6.1,1.86,4.04],[-8.6,1.45,3.82],[-9.5,1.05,2.83,.56]]);
-    ball(hand,-d*1.03,-4.8,2.28,1.55,3.16,1.83);
-    for(let i=0;i<5;i++){
-      let parent=hand,length=0;
-      for(let k=0;k<3;k++){
-        const id=s+i+k;
-        parent=k?node(id,parent,0,-length):node(id,parent,i?0:-d*1.23,[-3.95,-8.98,-9.38,-9.09,-8.14][i],[3.02,2.79,.9,-.99,-2.77][i]);
-        length=[7.4,8,8.7,8.08,6.4][i]*(i?[.45,.32,.23]:[.41,.33,.26])[k];
-        const radius=[1.13,.93,.95,.89,.79][i]*(1-.09*k);
-        ball(parent,0,0,0,radius*.87,radius*.87,radius*.87,hinge);
-        const segment=form(parent,'finger',[[-.15,1,1],[-.42,1.04,1.04],[-.88,.86,.86],[-1,.74,.74]],shell,12);
-        segment.scale.set(radius,length*(k===2?.85:.91),radius);
-        if(k===2){ball(parent,0,-length*.84,0,radius*.82,radius*.73,radius*.82);tips[s+i]={parent,length};}
+    if(details){
+      buildHand({s,item,node,hand,mesh,shell,tips,details});
+      ball(hand,0,0,0,2.09,2.05,2.65,shell);
+    }else{
+      ball(hand,0,0,0,2.43,2.58,2.97,hinge);
+      form(hand,'palm',[[-.7,1.95,2.84],[-2.6,2.13,3.46],[-6.1,1.86,4.04],[-8.6,1.45,3.82],[-9.5,1.05,2.83,.56]]);
+      ball(hand,-d*1.03,-4.8,2.28,1.55,3.16,1.83);
+      for(let i=0;i<5;i++){
+        let parent=hand,length=0;
+        for(let k=0;k<3;k++){
+          const id=s+i+k;
+          parent=k?node(id,parent,0,-length):node(id,parent,i?0:-d*1.23,[-3.95,-8.98,-9.38,-9.09,-8.14][i],[3.02,2.79,.9,-.99,-2.77][i]);
+          length=[7.4,8,8.7,8.08,6.4][i]*(i?[.45,.32,.23]:[.41,.33,.26])[k];
+          const radius=[1.13,.93,.95,.89,.79][i]*(1-.09*k);
+          ball(parent,0,0,0,radius*.87,radius*.87,radius*.87,hinge);
+          const segment=form(parent,'finger',[[-.15,1,1],[-.42,1.04,1.04],[-.88,.86,.86],[-1,.74,.74]],shell,12);
+          segment.scale.set(radius,length*(k===2?.85:.91),radius);
+          if(k===2){ball(parent,0,-length*.84,0,radius*.82,radius*.73,radius*.82);tips[s+i]={parent,length};}
+        }
       }
     }
     const leg=node(s+'leg',hip,d*9.15*H,0,0);
@@ -223,8 +281,9 @@ export function createRig(item){
     const front=form(toe,'toes',[[-2.36,4.24,5.03,2.09],[-1.67,4.97,5.46,2.17],[0,5,5.52,2.27],[1.45,4.8,5.18,2.2],[2.49,4.1,4.06,1.32]]);
     soles.push(heel,front);
   }
-  const clothes=dress({item,nodes,form,mesh,ball,parts,pickable,soles,geometry});
-  const face=item.face?.enabled?makeFace({item,head,skullMesh,mesh,ball,geometry,shell}):null;
+  const clothes=dress({item:{...item,shape:sh},nodes,form,mesh,ball,parts,pickable,soles,geometry});
+  const face=item.face?.enabled&&typeof document!=='undefined'?makeFace({item,head,skullMesh,mesh,ball,geometry,shell}):null;
+  const ink=styled?illustrate(parts,shell):null;
   const sync=(motion={})=>{
     root.scale.setScalar(item.size);
     for(const [id,obj] of Object.entries(nodes)){
@@ -244,8 +303,8 @@ export function createRig(item){
       for(let i=0;i<pos.count;i++)min=Math.min(min,v.fromBufferAttribute(pos,i).applyMatrix4(foot.matrixWorld).y);
     }
     root.position.fromArray(item.pos);root.position.y-=min;root.updateMatrixWorld(true);
-    shell.color.set(item.color);clothes.sync();face?.sync(motion);
+    shell.color.set(item.color);syncHands();clothes.sync();face?.sync(motion);
   };
   sync();
-  return {root,nodes,parts,pickable,soles,shell,sync,tips,item,dispose(){clothes.dispose();face?.dispose();shell.dispose();}};
+  return {root,nodes,parts,pickable,soles,shell,sync,tips,item,sun:ink?.sun,dispose(){details?.dispose();ink?.dispose();clothes.dispose();face?.dispose();shell.dispose();}};
 }

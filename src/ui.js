@@ -1,3 +1,4 @@
+import {models} from './manga.js';
 import {sexes,builds,sets,tops,bottoms} from './wardrobe.js';
 import {expressions,expression,faceChannels} from './portrait.js';
 import {fps} from './studio.js';
@@ -26,12 +27,14 @@ export function scene(state,thumbs){
   const item=selected(state);
   $('scene').innerHTML=head('シーン',b('add','Plus','素体を追加','mini'))+
     `<div class="layers">${state.items.map(obj=>`<div class="layer ${active(obj===item)} ${!obj.visible?'hidden-layer':''}">
-      <button data-do="select:${obj.id}" title="${esc(obj.name)}">${i(obj.type==='doll'?'PersonStanding':'Box',19)}<span>${esc(obj.name)}</span></button>
+      <button data-do="select:${obj.id}" title="${esc(obj.name)}">${i(obj.handOnly?'Hand':obj.type==='doll'?'PersonStanding':'Box',19)}<span>${esc(obj.name)}</span></button>
       ${b('visible:'+obj.id,obj.visible?'Eye':'EyeOff',obj.visible?'非表示':'表示','mini')}</div>`).join('')}</div>
+      <div class="locations add-ons">${b('addAnime','Smile','アニメ素体を追加','raised','アニメ＋')}${b('addHand','Hand','詳細な手を単体で追加','raised','詳細手＋')}</div>
       <div class="locations">${[['room','House','部屋'],['classroom','School','教室']].map(([k,img,t])=>b('set:'+k,img,t+'を配置','raised'+active(state.items.some(o=>o.layout===k&&o.visible)),t)).join('')}</div>
       <button class="load" title="GLB・glTF・OBJ と関連ファイルを一緒に選択" data-do="import">${i('FileBox')}背景を読み込む</button>`;
   const scroll=$('presets').scrollTop;
-  $('presets').innerHTML=head('ポーズプリセット')+
+  $('presets').innerHTML=item?.handOnly?head('手のプリセット')+
+    `<div class="tiles">${Object.keys(handStyles).map(k=>`<button class="tile" data-do="grip:${k}"><img draggable="false" alt="" src="${thumbs[k]}" class="${item.handOnly==='L'?'flip':''}"/><span>${k}</span></button>`).join('')}</div>`:head('ポーズプリセット')+
     `<div class="tiles">${poses.map(([key,title])=>`<button class="tile${active(item?.pose===key)}" data-do="preset:${key}" title="${title}のポーズを適用" ${item?.type!=='doll'?'disabled':''}><img draggable="false" alt="" src="${thumbs[key]}"/><span>${title}</span></button>`).join('')}</div>`;
   $('presets').scrollTop=scroll;
 }
@@ -46,7 +49,7 @@ export function tools(state,ui){
     <div class="screen">${b('full',ui.full?'Minimize':'Maximize','パネル表示を切り替え (Tab)')}</div>`;
 }
 export function footer(state){
-  $('footer').innerHTML=`<div>${i('MousePointerClick',14)}部位を選択</div><div>${i('Mouse',14)}空白ドラッグで回転</div><div>右ドラッグで移動</div><div>ホイールでズーム</div><span class="grow"></span><div class="status"><em></em>${state.items.filter(t=>t.type==='doll').length} 体　/　${Object.keys(joints).length} 関節</div>${b('help','CircleHelp','操作ガイド','mini')}`;
+  $('footer').innerHTML=`<div>${i('MousePointerClick',14)}部位を選択</div><div>${i('Mouse',14)}空白ドラッグで回転</div><div>右ドラッグで移動</div><div>ホイールでズーム</div><span class="grow"></span><div class="status"><em></em>${state.items.filter(t=>t.type==='doll').length} 体　/　${state.view.hand||selected(state)?.handOnly?'片手 21 点':Object.keys(joints).length+' 関節'}</div>${b('help','CircleHelp','操作ガイド','mini')}`;
 }
 export function round(v){return Math.round(v*10)/10;}
 export function slider(key,label,v,min,max,unit='°',step=1){
@@ -82,7 +85,8 @@ function posePanel(state,ui,obj){
     <section>
       ${head('手の形',segment(sides.map(s=>[s,s==='R'?'右手':'左手']),side,'hand'))}
       <div class="handstyles">${Object.keys(handStyles).slice(0,4).map(k=>b('grip:'+k,null,k,'raised',k)).join('')}</div>
-      ${fingers.map((title,idx)=>slider('curl.'+idx,title,Math.min(100,Math.max(0,(Math.abs(obj.angles[side+idx+0][2])-(idx?0:10))/(idx?78:69)*100)),0,100,'%')).join('')}
+      ${b('showFingers','Hand','手の詳細を調整','load more','手の詳細を調整')}
+      ${fingers.map((title,idx)=>slider('curl.'+idx,title,Math.min(100,Math.max(0,Math.abs(obj.angles[side+idx+(idx?0:2)][2])/(idx?78:71)*100)),0,100,'%')).join('')}
     </section>
     <section>
       ${head('ポーズ操作')}
@@ -93,7 +97,9 @@ const entries=o=>Object.entries(o);
 const swatch=(key,title,color)=>`<label class="color">${title}<input type="color" data-color="${key}" value="${color}"></label>`;
 const setting=(k,label,options,value)=>`<div class="setting"><span>${label}</span>${select(k,opt(entries(options),value),label)}</div>`;
 function bodyChoice(obj){
-  return `<section>${head('素体の種類')}${segment(entries(sexes),obj.sex,'sex')}
+  return `<section>${head('描画スタイル')}
+    <div class="locations">${entries(models).map(([k,t])=>b('model:'+k,null,t,'raised'+active(k===obj.model),t)).join('')}</div>
+  </section><section>${head('素体の種類')}${segment(entries(sexes),obj.sex,'sex')}
   <div class="choices">${entries(builds).map(([k,label])=>b('build:'+k,null,label,'raised'+active(k===obj.build),label)).join('')}</div></section>`;
 }
 function wardrobe(obj){
@@ -156,6 +162,40 @@ export function updateTime(t){
 }
 
 const shapes={head:'頭の大きさ',shoulders:'肩幅',pelvis:'腰幅',arms:'腕の長さ',legs:'脚の長さ',build:'太さ'};
+function fingerPanel(obj,ui,limit,solo){
+  const s=ui.side,sign=s==='R'?1:-1,d=ui.digit,cfg=obj.hands;
+  const editDigit=(label,k,axis=2)=>{
+    const id=s+d+k,m=axis===0?1:sign;
+    const range=limit?joints[id].limits[axis].map(v=>v*m).sort((a,b)=>a-b):unrestricted[axis];
+    return slider('digit.'+k+'.'+axis,label,obj.angles[id][axis]*m,...range);
+  };
+  const scales={size:['手の大きさ',75,130],width:['手の幅',85,115],length:['全指の長さ',75,130],girth:['全指の太さ',80,120],nail:['爪の長さ',0,135]};
+  const titles=d?['付け根','第二関節','第一関節']:['付け根 CM','根元 MP','先端 IP'];
+  return `<section class="fingers">
+    ${head(obj.handOnly?'手モデル':'手の詳細',segment([['R','右手'],['L','左手']],s,'hand'))}
+    ${obj.handOnly?'':toggle('detail','詳細な手モデル',cfg.detail)}
+    ${toggle('solo','この手だけを表示',solo)}
+    <div class="handstyles">${[['back','手の甲'],['palm','手のひら'],['oblique','斜め']].map(([k,t])=>b('handView:'+k,null,t+'を拡大','raised',t)).join('')}
+    ${b('backView','RotateCcw','元の構図に戻す','mini')}</div>
+    ${obj.handOnly?'':`<div class="choices grips">${Object.keys(handStyles).map(k=>b('grip:'+k,null,k,'raised',k)).join('')}</div>`}
+    </section>
+    <section>${head('指の関節',b('resetDigit','RotateCcw','選択した指を伸ばす','mini'))}
+    <div class="digits">${segment(fingers.map((t,i)=>[i,t]),d,'digit')}</div>
+    ${titles.map((t,k)=>editDigit(t,k)).join('')}
+    ${editDigit('開き',0,0)}${editDigit('ひねり',0,1)}
+    ${cfg.detail?slider('fingerSize.length',fingers[d]+'の長さ',cfg.digits[d].length*100,80,120,'%')+
+      slider('fingerSize.girth',fingers[d]+'の太さ',cfg.digits[d].girth*100,80,120,'%'):''}
+    ${obj.handOnly?'':b('copyHand','FlipHorizontal2','反対の手に指の形をコピー','load','反対の手にコピー')}
+    </section>
+    ${cfg.detail?`<section>${head('形状',b('resetHand','RotateCcw','手の形状をリセット','mini'))}
+    ${entries(scales).map(([k,[t,min,max]])=>slider('handShape.'+k,t,cfg[k]*100,min,max,'%')).join('')}
+    ${toggle('creases','手相と関節のしわ',cfg.creases)}
+    ${obj.handOnly?`<label class="color">手の色<input type="color" id="color" value="${obj.color}"></label>`:''}</section>`:''}
+    <section>${head('手首',b('resetWrist','RotateCcw','手首をリセット','mini'))}
+    ${xyz('wrist',obj.angles[s+'hand'],limit?joints[s+'hand'].limits:unrestricted)}
+    ${toggle('limit','可動域制限',limit)}
+    </section>`;
+}
 function bodyPanel(obj){
   return bodyChoice(obj)+`<section>${head('プロポーション',b('resetShape','RotateCcw','体型をリセット','mini'))}
     ${Object.entries(shapes).map(([key,label])=>slider('shape.'+key,label,obj.shape[key]*100,75,130,'%')).join('')}
@@ -182,12 +222,17 @@ function cameraPanel(state){
 }
 export function properties(state,ui,reset=false){
   const obj=selected(state),doll=obj?.type==='doll';
-  const options=doll?[['pose','PersonStanding','ポーズ'],['body','UserRound','体型'],['wear','Shirt','衣装'],['face','Smile','表情']]:obj?[['body','Box','背景の配置']]:[];
+  if(obj?.handOnly||state.view.hand){
+    ui.side=obj.handOnly||state.view.hand.side;
+    if(ui.joint[0]!==ui.side||!/^.(hand|[0-4][0-2])$/.test(ui.joint))ui.joint=ui.side+ui.digit+'0';
+  }
+  const handTab=['fingers','Hand','手指'];
+  const options=obj?.handOnly?[handTab,['body','Move','配置']]:doll?[['pose','PersonStanding','ポーズ'],['body','UserRound','体型'],handTab,['wear','Shirt','衣装'],['face','Smile','表情']]:obj?[['body','Box','背景の配置']]:[];
   options.push(['camera','Camera','カメラ']);
   if(!options.some(([k])=>k===ui.tab))ui.tab=options[0][0];
   $('tabs').innerHTML=options.map(([k,img,t])=>b('tab:'+k,img,t,active(ui.tab===k),t)).join('');
   const p=$('properties'),scroll=reset?0:p.scrollTop;
-  const controls=ui.tab==='face'?facePanel(obj,state):ui.tab==='wear'?wardrobe(obj):ui.tab==='camera'?cameraPanel(state):ui.tab==='pose'?posePanel(state,ui,obj):doll?bodyPanel(obj):transform(obj);
+  const controls=ui.tab==='fingers'?fingerPanel(obj,ui,state.limit,state.view.hand):ui.tab==='face'?facePanel(obj,state):ui.tab==='wear'?wardrobe(obj):ui.tab==='camera'?cameraPanel(state):ui.tab==='pose'?posePanel(state,ui,obj):doll&&!obj.handOnly?bodyPanel(obj):transform(obj);
   p.innerHTML=controls+(obj&&ui.tab!=='camera'?`<section class="object">${head(esc(obj.name),b('label','Pencil','名前を変更','mini')+b('duplicate','Copy','複製','mini')+b('remove','Trash2','削除','mini'))}</section>`:'');
   p.scrollTop=scroll;
 }
@@ -200,6 +245,8 @@ export function dialog(title,content,submit='閉じる'){
 }
 export const help=`<div class="help">
 <h3>素体・衣装・背景</h3><p>右の「体型」で素体の種類を選び、「衣装」で着せ替えます。左の「部屋」「教室」は背景を切り替えます。シーンで背景を選ぶと移動・削除できます。</p>
+<h3>アニメ・漫画と手指</h3><p>「アニメ＋」で全身、「詳細手＋」で手だけを追加できます。既存の素体は「体型」の描画スタイルで切り替えます。</p>
+<p>「手指」で左右を選び、甲・手のひら・斜めから拡大します。横の矢印で元の構図に戻ります。「この手だけを表示」中は、画像と関節座標にも選択中の手だけが入ります。指を選ぶと、関節ごとの曲げ、開き、ひねりが調整できます。単体の手の左右を切り替えると、登録済みのキーの指と手首も反転します。</p>
 <h3>スタジオ</h3><p>顔の向きと視線は「表情」の枠内でドラッグします。0秒で「キー追加」、再生位置を移動してポーズや表情、カメラを変更し、もう一度「キー追加」を押します。記録済みの時刻では「キー更新」を使います。</p>
 <p>再生ボタンまたはスペースでプレビューします。まばたき、呼吸、口パクは表情パネルの下部で切り替えられます。「録画」は先頭から指定秒数を無音の WebM にします。</p>
 <h3>素体を動かす</h3>

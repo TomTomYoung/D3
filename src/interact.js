@@ -52,7 +52,8 @@ export function overlay(vp,state,ui){
   ui.hotspots=[];
   if(!ui.playing&&rig?.item.visible&&rig.nodes&&!['camera','face','wear','body'].includes(ui.tab)&&ui.tool!=='pan'){
     for(const [id,node] of Object.entries(rig.nodes)){
-      const active=ui.tool==='move'?id==='root':id===ui.joint;
+      if(rig.focus&&(id[0]!==rig.focus||!/^.(hand|[0-4][0-2])$/.test(id)))continue;
+      const active=ui.tool==='move'?id==='root':id===ui.joint&&!(ui.tab==='fingers'&&!state.points);
       const [x,y,z]=vp.project(world(node));
       if(Math.abs(z)>1)continue;
       if(active){ui.hotspots.push({x,y,joint:id,id:state.selected});continue;}
@@ -84,7 +85,7 @@ export function overlay(vp,state,ui){
 }
 export function fit(vp,view,item){
   const rig=vp.rigs.get(item?.id);if(!rig)return;
-  const box=new T.Box3().setFromObject(rig.root,true);
+  const box=new T.Box3().setFromObject(rig.focus?rig.nodes[rig.focus+'hand']:rig.root,true);
   if(box.isEmpty())return;
   view.target=box.getCenter(vec()).toArray();
   const inv=vp.camera.quaternion.clone().invert(),size=box.getSize(vec());
@@ -136,7 +137,7 @@ export function interact(vp,ui,api){
     if(mode!=='pan'){
       if(ui.tool==='move'&&selected(state))mode='move';
       else if(ui.tool==='rotate'&&selected(state))mode='rotate';
-      else if(pick)mode=/^(R|L)(hand|foot)$/.test(pick.joint)?'ik':'rotate';
+      else if(pick)mode=!vp.rigs.get(pick.id).item.handOnly&&/^(R|L)(hand|foot)$/.test(pick.joint)?'ik':'rotate';
       if(pick&&mode!=='move'){
         api.select(pick.id,pick.joint);
         if(pick.joint==='root')mode='move';
@@ -179,6 +180,11 @@ export function interact(vp,ui,api){
     }else{
       const id=ui.joint,orig=before.angles?.[id]||before.rot;
       const delta=[dy*.6,e.shiftKey?dx*.62:0,e.shiftKey?0:dx*.62];
+      if(/^[RL]\d\d$/.test(id)&&before.angles){
+        const side=id[0]==='R'?1:-1;
+        delta[0]=0;delta[2]=side*(dx+dy)*.49;
+        if(e.shiftKey){delta[0]=dy*.3;delta[2]=0;}
+      }
       if(!e.shiftKey&&(id.endsWith('elbow')||id.endsWith('knee'))&&before.angles){
         delta[0]+=dx*.5;delta[2]=0;
       }

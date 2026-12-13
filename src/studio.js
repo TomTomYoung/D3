@@ -64,7 +64,7 @@ export function seek(state,frame){
   }
 }
 export function focusPortrait(vp,item,view){
-  const rig=vp.rigs.get(item?.id);if(!rig?.nodes)return;
+  const rig=vp.rigs.get(item?.id);if(!rig?.nodes?.head)return;
   const head=rig.nodes.head;
   const target=head.getWorldPosition(head.position.clone());
   const normal=head.getWorldDirection(head.position.clone());

@@ -1,3 +1,5 @@
+import {models} from './manga.js';
+import {handDefaults} from './hands.js';
 import {studioDefaults,fps} from './studio.js';
 import {faceDefaults,faceChannels} from './portrait.js';
 import {sexes,builds,tops,bottoms,outfit} from './wardrobe.js';
@@ -87,6 +89,7 @@ export async function projectFile(state,assets){
 function upgrade(st){
   st.studio??=studioDefaults();
   for(const item of st.items)if(item.type==='doll'){
+    item.model??='classic';item.hands??=handDefaults();item.hands.digits??=handDefaults().digits;item.handOnly??=null;
     item.face??=faceDefaults();item.sex??='neutral';item.build??='regular';item.outfit??=outfit();
   }
 }
@@ -107,12 +110,23 @@ function validate(st){
       if(!Object.keys(joints).every(k=>triple(o.angles[k]))||Object.keys(o.angles).length!==Object.keys(joints).length)return false;
       const color=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
       const f=o.face,d=o.outfit;
+      if(!Object.hasOwn(models,o.model)||![null,'R','L'].includes(o.handOnly))return false;
+      if(!['size','length','width','girth'].every(k=>num(o.hands[k])&&o.hands[k]>.1&&o.hands[k]<5)||
+        !num(o.hands.nail)||o.hands.nail<0||o.hands.nail>1.5)return false;
+      if(typeof o.hands.detail!=='boolean'||typeof o.hands.creases!=='boolean'||o.handOnly&&!o.hands.detail)return false;
+      if(!Array.isArray(o.hands.digits)||o.hands.digits.length!==5||
+        !o.hands.digits.every(d=>['length','girth'].every(k=>num(d?.[k])&&d[k]>=.75&&d[k]<=1.25)))return false;
+      if(o.normalLook&&!color(o.normalLook.color))return false;
       if(!Object.hasOwn(sexes,o.sex)||!Object.hasOwn(builds,o.build)||!Object.hasOwn(tops,d.top)||!Object.hasOwn(bottoms,d.bottom)||
         !['none','short','bob','long'].includes(f.hair)||![d.fabric,d.trousers,d.leather,d.accent,f.hairColor,f.iris].every(color)||
         !Object.keys(faceChannels).every(k=>num(f[k])))return false;
     }else if(o.type==='set'){
       if(!Object.hasOwn(sets3D,o.layout)||!triple(o.rot))return false;
     }else if(o.type!=='background'||!triple(o.rot)||!string(o.asset))return false;
+  }
+  if(v.hand){
+    const o=st.items.find(o=>o.id===v.hand.id);
+    if(!o?.angles||o.id!==st.selected||!['R','L'].includes(v.hand.side)||o.handOnly&&o.handOnly!==v.hand.side)return false;
   }
   const t=st.studio;
   if(!num(t.frame)||!Number.isInteger(t.seconds)||t.seconds<1||t.seconds>60||!Array.isArray(t.keys)||t.frame<0||t.frame>fps*t.seconds)return false;

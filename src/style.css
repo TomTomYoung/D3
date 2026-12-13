@@ -227,3 +227,15 @@ body.recording #feedback{display:block;color:white}
 @media(max-width:940px){.studio-switch span{display:inline}.studio #timeline{padding-inline:8px}}
 @media(max-width:530px){.studio-switch span,.transport .sep,.transport [data-do="toggle:smooth"]{display:none}.transport{gap:1px}.transport button{padding:0 5px}.duration input{width:34px;padding-left:1px}.actions+.studio-switch{margin-left:1px;padding:0 4px}.transport .key{font-size:11px;gap:2px}.transport svg{width:15px}}
 @media(max-width:362px){.actions button[data-do="help"],.transport [data-do="toggle:loop"]{display:none}}
+
+#tabs button{padding:0 2px}
+.add-ons button{gap:4px;padding:0 3px}
+.add-ons svg{color:var(--soft)}
+.tile img.flip{transform:scaleX(-1)}
+.fingers .handstyles{margin:10px 0 0}
+.more{margin:0 0 7px;height:30px}
+.digits .segment button{padding:0 3px;flex:auto;font-size:11px}
+.grips{grid-template-columns:repeat(5,1fr);gap:4px;margin-top:10px}
+.grips button{padding:0 1px;height:27px;font-size:11px}
+.fingers{padding-bottom:14px}
+@media(max-height:650px){#scene{max-height:57%;overflow-y:auto;scrollbar-width:thin}}

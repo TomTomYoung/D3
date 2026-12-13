@@ -1,3 +1,5 @@
+import {frameHand,handDefaults} from './hands.js';
+import {setModel} from './manga.js';
 import {outfit,dimensions} from './wardrobe.js';
 import {expression} from './portrait.js';
 import {sets3D} from './interiors.js';
@@ -11,7 +13,7 @@ import {overlay,interact,fit} from './interact.js';
 import {output} from './export.js';
 
 let state=initialState(),assets=new Map(),vp,thumbs={},before,noticeTimer,wheelTimer,renderId;
-const ui={joint:'Relbow',side:'R',tab:'pose',tool:'select',hotspots:[],full:false};
+const ui={joint:'Relbow',side:'R',digit:1,tab:'pose',tool:'select',hotspots:[],full:false};
 const undo=[],redo=[];
 const current=()=>selected(state);
 const nextId=()=>Math.max(0,...state.items.map(o=>o.id))+1;
@@ -81,6 +83,7 @@ function studioMode(){
     return;
   }
   const item=current()?.angles?current():state.items.find(o=>o.angles&&o.visible);
+  if(item?.handOnly){state.selected=item.id;ui.tab='fingers';return;}
   if(item){
     state.selected=item.id;item.face.enabled=true;
     ui.tab='face';ui.tool='select';setJoint('head');
@@ -127,8 +130,12 @@ function draw(){
   vp.render(state);overlay(vp,state,ui);
 }
 function render(){if(!renderId)renderId=requestAnimationFrame(draw);}
+function layers(){
+  if(current()?.handOnly&&!thumbs['開く'])Object.assign(thumbs,vp.thumbnails(true));
+  scene(state,thumbs);
+}
 function refresh(reset=false){
-  header(state);historyButtons(undo.length,redo.length);scene(state,thumbs);
+  header(state);historyButtons(undo.length,redo.length);layers();
   properties(state,ui,reset);tools(state,ui);footer(state);timeline(state,ui);syncCast();draw();
 }
 function rebuild(reset=false){vp.rebuild(state.items,assets);refresh(reset);}
@@ -148,25 +155,40 @@ function history(from,to){
 function setJoint(j){
   ui.joint=j;
   if(/^[RL]/.test(j))ui.side=j[0];
+  if(/^.[0-4][0-2]$/.test(j))ui.digit=+j[1];
 }
 function select(id,joint){
+  if(id!==state.selected){
+    if(state.view.hand){
+      delete state.view.hand;
+      fit(vp,state.view,state.items.find(t=>t.id===id));
+    }
+    ui.returnView=null;
+  }
   state.selected=id;
   ui.tab=current()?.type==='doll'?'pose':'body';
   if(joint)setJoint(joint);
-  properties(state,ui);scene(state,thumbs);render();
+  if(current()?.handOnly||state.view.hand||joint&&/^[RL]\d/.test(joint))ui.tab='fingers';
+  properties(state,ui);layers();footer(state);render();
 }
 function closeDrawer(){
   const shown=document.querySelector('aside.show');shown?.classList.remove('show');
   return !!shown&&matchMedia('(max-width:940px)').matches;
 }
 function edit(fn,reset=false){
-  commit();start();fn();commit();rebuild(reset);
+  commit();start();fn();vp.rebuild(state.items,assets);
+  if(ui.frameRequest){
+    const rig=vp.rigs.get(state.selected);
+    if(rig?.nodes)frameHand(rig,ui.side,ui.frameRequest,state.view);
+    ui.frameRequest=null;
+  }
+  commit();refresh(reset);
 }
 function poseChanged(){
   current().pose='';document.querySelector('.tile.active')?.classList.remove('active');
 }
 function changeSlider(key,value){
-  const [type,index]=key.split('.'),item=current();
+  const [type,index,axis]=key.split('.'),item=current();
   switch(type){
     case 'size':item.size=value/100;break;
     case 'pos':item.pos[index]=value;break;
@@ -175,6 +197,16 @@ function changeSlider(key,value){
     case 'angles':item.angles[ui.joint][index]=value;poseChanged();break;
     case 'rotation':(item.angles?.root||item.rot)[index]=value;break;
     case 'shape':item.shape[index]=value/100;vp.rebuild(state.items,assets);break;
+    case 'fingerSize':case 'handShape':{
+      const shape=type==='fingerSize'?item.hands.digits[ui.digit]:item.hands;
+      shape[index]=value/100;vp.rebuild(state.items,assets);break;
+    }
+    case 'digit':{
+      const id=ui.side+ui.digit+index;
+      item.angles[id][axis]=value*(axis==='0'||ui.side==='R'?1:-1);
+      setJoint(id);poseChanged();break;
+    }
+    case 'wrist':item.angles[ui.side+'hand'][index]=value;setJoint(ui.side+'hand');poseChanged();break;
     case 'curl':curl(item.angles,ui.side,+index,value);poseChanged();break;
     case 'view':state.view[index]=value;break;
     case 'light':state.light=value;break;
@@ -260,23 +292,72 @@ async function action(key){
     closeDrawer();ui.full=!ui.full;document.body.classList.toggle('full',ui.full);refresh();return;
   }
   if(cmd==='select'){select(+arg);closeDrawer();return;}
-  if(cmd==='tab'){ui.tab=arg;properties(state,ui,true);render();return;}
+  if(cmd==='tab'||cmd==='showFingers'){
+    ui.tab=arg||'fingers';
+    if(view.hand&&!item.handOnly&&arg!=='fingers'&&arg!=='camera')return action('backView');
+    properties(state,ui,true);render();return;
+  }
+  if(cmd==='digit'){setJoint(ui.side+arg+'0');properties(state,ui);render();return;}
+  if(cmd==='hand'&&item.handOnly){
+    if(arg===item.handOnly)return;
+    edit(()=>{
+      const mirror=actor=>{
+        const flipped=mirrorPose(actor.angles);
+        for(const id of Object.keys(flipped))if(/^[RL](hand|\d)/.test(id))actor.angles[id]=flipped[id];
+      };
+      for(const key of state.studio.keys)for(const actor of key.actors)if(actor.id===item.id)mirror(actor);
+      mirror(item);item.handOnly=arg;if(view.hand)view.hand.side=arg;
+      item.name=item.name.replace(/^[右左]手 /,arg==='R'?'右手 ':'左手 ');
+      setJoint(arg+ui.digit+'0');
+      ui.frameRequest=ui.returnView?.id===item.id?ui.returnView.mode:'back';
+    });
+    return;
+  }
   if(cmd==='hand'){
     ui.side=arg;
+    if(view.hand){start();view.hand.side=arg;}
     if(/^[RL](hand|\d)/.test(ui.joint))setJoint(arg+ui.joint.slice(1));else setJoint(arg+'hand');
-    properties(state,ui);render();return;
+    if(ui.tab==='fingers'&&(view.hand||ui.returnView?.id===item.id)){
+      start();frameHand(vp.rigs.get(item.id),ui.side,ui.returnView?.mode||'back',view);
+    }
+    commit();properties(state,ui);render();return;
   }
   if(cmd==='tool'){
     ui.tool=arg;
-    if(arg==='move'&&item)ui.tab='body';
-    if((arg==='select'||arg==='rotate')&&item?.angles)ui.tab='pose';
+    if(arg==='move'&&item){ui.tab='body';if(view.hand&&!item.handOnly)return action('backView');}
+    if((arg==='select'||arg==='rotate')&&item?.angles)ui.tab=view.hand?'fingers':'pose';
     properties(state,ui,true);tools(state,ui);render();return;
   }
   edit(()=>{
+    if(['add','addAnime','addHand','remove','duplicate','preset','neutral','set','portrait'].includes(cmd)||(cmd==='studio'&&!item?.handOnly)){
+      if(ui.returnView&&!item?.handOnly&&ui.returnView.id===item?.id)Object.assign(view,ui.returnView.view);
+      ui.returnView=null;delete view.hand;
+    }
     switch(cmd){
       case 'studio':studioMode();break;
       case 'key':setKey(state);break;
       case 'unkey':state.studio.keys=state.studio.keys.filter(k=>k.at!==state.studio.frame);break;
+      case 'model':setModel(item,arg);break;
+      case 'handView':
+        if(ui.returnView?.id!==item.id)ui.returnView={id:item.id,view:structuredClone(view)};
+        delete ui.returnView.view.hand;
+        ui.returnView.mode=arg;ui.frameRequest=arg;break;
+      case 'backView':
+        delete view.hand;
+        if(ui.returnView?.id===item.id){state.view=ui.returnView.view;ui.returnView=null;}
+        else if(item.handOnly)ui.frameRequest='back';
+        else {vp.rigs.get(item.id).focus=null;fit(vp,view,item);}
+        break;
+      case 'copyHand':{
+        const other=ui.side==='R'?'L':'R',mirror=mirrorPose(item.angles);
+        for(const id of Object.keys(mirror))if(id[0]===other&&/\d/.test(id))item.angles[id]=mirror[id];
+        poseChanged();break;
+      }
+      case 'resetDigit':
+        for(let k=0;k<3;k++)item.angles[ui.side+ui.digit+k]=[0,0,0];
+        poseChanged();break;
+      case 'resetWrist':item.angles[ui.side+'hand']=[0,0,0];poseChanged();break;
+      case 'resetHand':item.hands={...handDefaults(),detail:true};break;
       case 'set':changeSet(arg);break;
       case 'sex':case 'build':
         item[cmd]=arg;item.shape=dimensions(item.sex,item.build);break;
@@ -284,6 +365,17 @@ async function action(key){
       case 'portrait':focusPortrait(vp,item,view);break;
       case 'expression':item.face.enabled=true;Object.assign(item.face,expression(arg));break;
       case 'toggle':
+        if(arg==='solo'){
+          if(view.hand)delete view.hand;
+          else {
+            if(!item.handOnly&&ui.returnView?.id!==item.id){
+              ui.returnView={id:item.id,view:structuredClone(view),mode:'back'};ui.frameRequest='back';
+            }
+            view.hand={id:item.id,side:ui.side};
+          }
+          break;
+        }
+        if(arg==='detail'||arg==='creases'){item.hands[arg]=!item.hands[arg];break;}
         if(arg==='shoes'){item.outfit.shoes=!item.outfit.shoes;break;}
         if(arg==='face'){item.face.enabled=!item.face.enabled;break;}
         if(['smooth','blink','breath','talk','loop'].includes(arg)){state.studio[arg]=!state.studio[arg];break;}
@@ -296,16 +388,44 @@ async function action(key){
       case 'visible':{
         const obj=state.items.find(o=>o.id===+arg);obj.visible=!obj.visible;break;
       }
+      case 'addHand':case 'addAnime':{
+        const id=nextId(),hand=cmd==='addHand',obj=newDoll(id,hand?'stand':'wave');
+        const others=state.items.filter(o=>o.angles);
+        const n=String(id).padStart(2,'0');
+        if(hand){
+          const s=ui.side;
+          obj.name=(s==='R'?'右手 ':'左手 ')+n;
+          obj.handOnly=s;obj.hands.detail=true;
+          handShape(obj.angles,s,'開く');obj.pose='';
+          obj.pos=[Math.min(0,...others.map(o=>o.pos[0]))-(others.length?143:0),90,0];
+          view.hand={id,side:s};
+          ui.tab='fingers';setJoint(s+'10');ui.frameRequest='back';
+        }else{
+          obj.sex='female';obj.shape=dimensions(obj.sex,obj.build);
+          obj.outfit=outfit('casual');setModel(obj,'anime');
+          Object.assign(obj.face,expression('smile'));
+          obj.name='アニメ '+n;
+          obj.angles.Larm=[5,8,22];obj.angles.Lelbow=[-20,-20,0];
+          obj.pos[0]=Math.max(0,...others.map(o=>o.pos[0]))+(others.length?202:0);
+          Object.assign(view,defaultView('wave'),{target:[obj.pos[0],90,0],yaw:-11,pitch:3,span:235,frame:view.frame});
+          ui.tab='body';setJoint('head');
+        }
+        state.items.push(obj);state.selected=id;ui.tool='select';ui.returnView=null;closeDrawer();break;
+      }
       case 'add':case 'duplicate':{
         const id=nextId(),obj=cmd==='add'?newDoll(id,'stand'):structuredClone(item);
         if(state.studio.enabled&&obj.face)obj.face.enabled=true;
-        if(cmd==='duplicate'){obj.id=id;obj.name+=' のコピー';obj.visible=true;obj.pos[0]+=75;}
-        else obj.pos[0]=state.items.filter(o=>o.type==='doll').length*78;
+        if(cmd==='duplicate'){obj.id=id;obj.name+=' のコピー';obj.visible=true;obj.pos[0]+=obj.handOnly?15:75;if(obj.handOnly){view.target[0]+=7.5;view.span=Math.max(view.span,42);}}
+        else {
+          obj.pos[0]=state.items.filter(o=>o.type==='doll').length*78;
+          if(item?.handOnly||view.span<70)Object.assign(view,defaultView('stand'),{target:[obj.pos[0],88,0],frame:view.frame});
+        }
         state.items.push(obj);state.selected=id;ui.tab=obj.angles?'pose':'body';ui.tool='select';closeDrawer();break;
       }
       case 'remove':
         for(const key of state.studio.keys)key.actors=key.actors.filter(o=>o.id!==item.id);
         state.items=state.items.filter(o=>o!==item);state.selected=state.items[0]?.id??null;
+        if(current()&&item.handOnly)fit(vp,view,current());
         ui.tab=current()?.angles?'pose':'body';break;
       case 'preset':case 'neutral':
         // Only reframe a pristine, single-figure composition. A manually
@@ -320,11 +440,13 @@ async function action(key){
       case 'mirror':
         item.angles=mirrorPose(item.angles);setJoint(ui.joint.replace(/^[RL]/,s=>s==='R'?'L':'R'));poseChanged();break;
       case 'grip':
-        handShape(item.angles,ui.side,arg);setJoint(ui.side+'hand');poseChanged();break;
+        handShape(item.angles,ui.side,arg);setJoint(ui.side+'hand');poseChanged();if(item.handOnly)closeDrawer();break;
       case 'projection':view.ortho=arg==='o';break;
       case 'view':{
+        if(arg==='home'&&(item?.handOnly||view.hand)){ui.frameRequest='back';break;}
         if(arg==='home'){
           state.view={...defaultView(item?.pose),frame:view.frame};
+          if(item?.angles)view.target=view.target.map((q,i)=>q+item.pos[i]);
           if(state.items.some(o=>o.type==='set'&&o.visible))Object.assign(state.view,{yaw:-14,pitch:6,span:230,fov:47,target:[0,85,0]});
         }
         else Object.assign(view,{yaw:{front:0,side:-90,back:180,top:0}[arg],pitch:arg==='top'?89.9:0,roll:0});
@@ -333,7 +455,7 @@ async function action(key){
       case 'fit':fit(vp,view,item);break;
       case 'zoom':view.span=arg==='reset'?209:clamp(view.span*(arg==='in'?.8:1.25),8,1500);break;
     }
-  },['add','duplicate','remove','studio'].includes(cmd));
+  },['add','duplicate','remove','studio','addAnime','addHand'].includes(cmd));
 }
 function error(e){console.error(e);notice(e.message||'処理に失敗しました。',6500);}
 document.addEventListener('click',e=>{
@@ -357,6 +479,7 @@ async function importBackground(files){
   const asset=await loadAsset(files),id=nextId(),key='model-'+id+'-'+Date.now();
   assets.set(key,asset);
   edit(()=>{
+    delete state.view.hand;
     state.items.push({type:'background',id,name:asset.name,asset:key,pos:[0,0,-110],rot:[0,0,0],size:1,visible:true});
     state.selected=id;ui.tab='body';ui.tool='move';closeDrawer();
   },true);
@@ -366,8 +489,8 @@ async function openProject(file){
   notice('プロジェクトを開いています…',60000);
   const loaded=await readProject(file);
   for(const asset of assets.values())disposeAsset(asset);
-  pause(false);assets=loaded.assets;state=loaded.state;undo.length=redo.length=0;before=null;
-  ui.tab=current()?.angles?(state.studio.enabled?'face':'pose'):'body';ui.tool='select';setJoint('Relbow');
+  pause(false);ui.returnView=null;assets=loaded.assets;state=loaded.state;undo.length=redo.length=0;before=null;
+  ui.tab=state.view.hand||current()?.handOnly?'fingers':current()?.angles?(state.studio.enabled?'face':'pose'):'body';ui.tool='select';setJoint('Relbow');
   closeDrawer();rebuild(true);notice('プロジェクトを開きました');
 }
 for(const id of ['open','import'])$(id).onchange=e=>{

@@ -4,12 +4,26 @@ import * as T from 'three';
 // silhouettes survive on a transparent canvas. Drop smooth shading gradients.
 export function renderInk(ctx,renderer,scene,camera,w,h){
   const material=new T.MeshNormalMaterial({side:T.DoubleSide});
-  const previous=scene.overrideMaterial;
+  const previous=scene.overrideMaterial,faces=[],outlines=[];
   try{
+    // Preserve facial features in the edge pass. Sampling the white
+    // UV atlas as unlit color keeps both irises and lids independent of light.
+    scene.traverseVisible(obj=>{
+      if(!obj.isMesh)return;
+      if(obj.userData.isOutline){outlines.push(obj);obj.visible=false;return;}
+      const atlas=obj.material.userData?.faceMap||obj.material.map;
+      if(obj.userData.joint==='head'&&atlas){
+        faces.push([obj,obj.material]);
+        obj.material=new T.MeshBasicMaterial({map:atlas,side:T.DoubleSide});
+        obj.material.allowOverride=false;
+      }
+    });
     scene.overrideMaterial=material;
     renderer.render(scene,camera);
     ctx.drawImage(renderer.domElement,0,0);
   }finally{
+    for(const [obj,original] of faces){obj.material.dispose();obj.material=original;}
+    for(const obj of outlines)obj.visible=true;
     scene.overrideMaterial=previous;material.dispose();
   }
   const source=ctx.getImageData(0,0,w,h).data;

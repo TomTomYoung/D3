@@ -1,6 +1,6 @@
 import {interior} from './interiors.js';
 import * as T from 'three';
-import {DEG,createRig,newDoll,poses,joints} from './rig.js';
+import {DEG,createRig,newDoll,poses,joints,handStyles,handShape} from './rig.js';
 
 export const clamp=T.MathUtils.clamp;
 const vec=()=>new T.Vector3();
@@ -102,7 +102,7 @@ export class Viewport{
       let rig;
       if(item.type==='doll'){
         rig=createRig(item);
-        rig.contacts=Array.from({length:3},()=>{
+        if(!item.handOnly)rig.contacts=Array.from({length:3},()=>{
           const p=plane(new T.MeshBasicMaterial({map:this.texture,transparent:true,depthWrite:false}),.01);
           this.contacts.add(p);return p;
         });
@@ -136,9 +136,24 @@ export class Viewport{
     this.camera=view.ortho?this.ortho:this.perspective;
     setCamera(this.camera,view,this.w/this.h);
     this.grid.visible=grid&&!clean&&!state.studio?.enabled;
-    this.floor.visible=this.contacts.visible=shadow&&!clean;
+    const hand=view.hand;
+    this.floor.visible=this.contacts.visible=shadow&&!clean&&!hand;
+    // Isolation changes the render and pick lists, never the user's layer
+    // visibility. Meshes keep their animated parent chains.
+    for(const rig of this.rigs.values()){
+      rig.root.visible=rig.item.visible&&(!hand||hand.id===rig.item.id);
+      const side=hand?.id===rig.item.id?hand.side:null;
+      if(rig.parts&&rig.focus!==side){
+        for(const obj of rig.parts){
+          const joint=obj.userData.joint;
+          obj.visible=!side||(joint[0]===side&&/^(hand|[0-4][0-2])$/.test(joint.slice(1)));
+        }
+        rig.focus=side;
+      }
+    }
     this.sun.castShadow=!!shadow;
     this.sun.position.set(255*Math.sin(light*DEG),350,255*Math.cos(light*DEG));
+    for(const rig of this.rigs.values())rig.sun?.copy(this.sun.position).sub(this.sun.target.position);
     this.renderer.render(this.scene,this.camera);
   }
   project(point){
@@ -153,23 +168,26 @@ export class Viewport{
     this.at(x,y);
     let nearest;
     for(const [id,rig] of this.rigs){
-      if(!rig.item.visible||!rig.pickable)continue;
-      const [hit]=this.ray.intersectObjects(rig.pickable,false);
-      if(hit&&(!nearest||hit.distance<nearest.distance))nearest={id,joint:hit.object.userData.joint,distance:hit.distance};
+      if(!rig.root.visible||!rig.pickable)continue;
+      const [hit]=this.ray.intersectObjects(rig.focus?rig.pickable.filter(o=>o.visible):rig.pickable,false);
+      if(hit&&(!nearest||hit.distance<nearest.distance))nearest={id,joint:hit.object.userData.section?.(hit.faceIndex)??hit.object.userData.joint,distance:hit.distance};
     }
     return nearest;
   }
-  thumbnails(){
+  thumbnails(hands=false){
     const r=this.renderer,scene=new T.Scene(),c=new T.OrthographicCamera();
     lightRig(scene);
     const out={};
     const pixel=r.getPixelRatio();r.setPixelRatio(1);r.setSize(240,216,false);
-    for(const [key] of poses){
-      const rig=createRig(newDoll(1,key));scene.add(rig.root);
+    for(const key of hands?Object.keys(handStyles):poses.map(([k])=>k)){
+      const obj=newDoll(1,hands?'stand':key);
+      if(hands){obj.handOnly='R';obj.hands.detail=true;handShape(obj.angles,'R',key);}
+      const rig=createRig(obj);scene.add(rig.root);
       const bounds=new T.Box3().setFromObject(rig.root,true);
       const center=bounds.getCenter(vec()),size=bounds.getSize(vec());
       const angle={stand:-18,run:-63,walk:-53,low:-47,sit:-54,wave:-12,jump:-34,think:-20}[key];
-      setCamera(c,{...defaultView(),target:center.toArray(),yaw:angle,pitch:6,span:Math.max(size.y,137,.85*size.z,.85*size.x)*1.08},240/216);
+      if(hands)setCamera(c,{...defaultView(),target:center.toArray(),yaw:-147,pitch:9,span:Math.max(size.y,size.x,size.z)*1.14},240/216);
+      else setCamera(c,{...defaultView(),target:center.toArray(),yaw:angle,pitch:6,span:Math.max(size.y,137,.85*size.z,.85*size.x)*1.08},240/216);
       r.render(scene,c);
       out[key]=r.domElement.toDataURL();scene.remove(rig.root);rig.dispose();
     }
