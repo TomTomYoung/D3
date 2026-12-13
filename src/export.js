@@ -13,7 +13,7 @@ const pairs=[[1,2],[1,5],[2,3],[3,4],[5,6],[6,7],[1,8],[8,9],[9,10],[1,11],[11,1
 export function keypoints(rig){
   const hand=rig.focus||rig.item.handOnly;
   const entries=Object.entries(rig.nodes).filter(([id])=>!hand||id[0]===hand&&/^(hand|[0-4][0-2])$/.test(id.slice(1))).map(([id,n])=>[id,world(n)]);
-  if(!hand)for(const [id,coords] of Object.entries(face))entries.push([id,local(rig.nodes.head,...(rig.sun&&id==='nose'?[0,5.8,10]:coords))]);
+  if(!hand)for(const [id,coords] of Object.entries(face))entries.push([id,local(rig.nodes.head,...(rig.noseTip&&id==='nose'?rig.noseTip.toArray():coords))]);
   for(const [id,{parent,length,end}] of Object.entries(rig.tips))if(!hand||id[0]===hand)entries.push([id+'tip',local(parent,0,-(end??length*1.15),0)]);
   return Object.fromEntries(entries);
 }

@@ -1,3 +1,4 @@
+import {noseDefaults,focusFace} from './sculpt.js';
 import {frameHand,handDefaults} from './hands.js';
 import {setModel} from './manga.js';
 import {outfit,dimensions} from './wardrobe.js';
@@ -163,7 +164,7 @@ function select(id,joint){
       delete state.view.hand;
       fit(vp,state.view,state.items.find(t=>t.id===id));
     }
-    ui.returnView=null;
+    ui.returnView=null;ui.faceView=null;
   }
   state.selected=id;
   ui.tab=current()?.type==='doll'?'pose':'body';
@@ -193,6 +194,7 @@ function changeSlider(key,value){
     case 'size':item.size=value/100;break;
     case 'pos':item.pos[index]=value;break;
     case 'anglesHead':item.angles.head[index]=value;poseChanged();break;
+    case 'nose':item.nose[index]=value;break;
     case 'face':readyFace(item);item.face[index]=value;break;
     case 'angles':item.angles[ui.joint][index]=value;poseChanged();break;
     case 'rotation':(item.angles?.root||item.rot)[index]=value;break;
@@ -297,6 +299,18 @@ async function action(key){
     if(view.hand&&!item.handOnly&&arg!=='fingers'&&arg!=='camera')return action('backView');
     properties(state,ui,true);render();return;
   }
+  if(cmd==='faceView'||cmd==='restoreView'||cmd==='resetNose'){
+    commit();start();
+    if(cmd==='faceView'){
+      if(ui.faceView?.id!==item.id)ui.faceView={id:item.id,view:structuredClone(view)};
+      focusFace(vp.rigs.get(item.id).nodes.head,view,+arg,vp.w/vp.h);
+      ui.faceView.angle=+arg;ui.faceView.focus=JSON.stringify(view);
+    }else if(cmd==='restoreView'){
+      if(ui.faceView?.id===item.id){state.view=ui.faceView.view;ui.faceView=null;}
+      else notice('顔の向きのボタンで拡大すると、直前の構図に戻せます。');
+    }else item.nose=noseDefaults();
+    finish();return;
+  }
   if(cmd==='digit'){setJoint(ui.side+arg+'0');properties(state,ui);render();return;}
   if(cmd==='hand'&&item.handOnly){
     if(arg===item.handOnly)return;
@@ -331,7 +345,7 @@ async function action(key){
   edit(()=>{
     if(['add','addAnime','addHand','remove','duplicate','preset','neutral','set','portrait'].includes(cmd)||(cmd==='studio'&&!item?.handOnly)){
       if(ui.returnView&&!item?.handOnly&&ui.returnView.id===item?.id)Object.assign(view,ui.returnView.view);
-      ui.returnView=null;delete view.hand;
+      ui.returnView=null;ui.faceView=null;delete view.hand;
     }
     switch(cmd){
       case 'studio':studioMode();break;
@@ -489,7 +503,7 @@ async function openProject(file){
   notice('プロジェクトを開いています…',60000);
   const loaded=await readProject(file);
   for(const asset of assets.values())disposeAsset(asset);
-  pause(false);ui.returnView=null;assets=loaded.assets;state=loaded.state;undo.length=redo.length=0;before=null;
+  pause(false);ui.returnView=null;ui.faceView=null;assets=loaded.assets;state=loaded.state;undo.length=redo.length=0;before=null;
   ui.tab=state.view.hand||current()?.handOnly?'fingers':current()?.angles?(state.studio.enabled?'face':'pose'):'body';ui.tool='select';setJoint('Relbow');
   closeDrawer();rebuild(true);notice('プロジェクトを開きました');
 }

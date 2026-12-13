@@ -1,4 +1,5 @@
-import {models} from './manga.js';
+import {noseControls} from './sculpt.js';
+import {models,illustrated} from './manga.js';
 import {sexes,builds,sets,tops,bottoms} from './wardrobe.js';
 import {expressions,expression,faceChannels} from './portrait.js';
 import {fps} from './studio.js';
@@ -114,14 +115,25 @@ function wardrobe(obj){
     <section>${head('配色') }${swatch('fabric','トップス',d.fabric)}${swatch('trousers','ボトムス',d.trousers)}
     ${swatch('accent','ネクタイ',d.accent)}${swatch('leather','靴',d.leather)}</section>`;
 }
-function facePanel(obj,state){
+function nosePanel(obj,angle){
+  if(!illustrated(obj))return '';
+  const views=[[90,'左横'],[45,'左斜め'],[0,'正面'],[-45,'右斜め'],[-90,'右横']];
+  return `<section>
+    ${head('鼻と横顔',b('resetNose','RotateCcw','鼻の形を標準に戻す','mini'))}
+    <div class="digits"><div class="segment">${views.map(([a,label])=>b('faceView:'+a,null,label+'向きに拡大',active(angle===a),label)).join('')}</div></div>
+    ${entries(noseControls).map(([key,[title,min,max]])=>slider('nose.'+key,title,obj.nose[key],min,max,'%')).join('')}
+    ${b('restoreView','Camera','拡大する前の構図に戻す','load','元の構図に戻す')}
+    </section>`;
+}
+function facePanel(obj,state,ui){
+  const focus=ui.faceView?.id===obj.id?ui.faceView:null;
   const f=obj.face,t=state.studio;
   const pads=[['head','顔の向き',obj.angles.head[1]/65,obj.angles.head[0]/55],['gaze','視線',f.gazeX/100,-f.gazeY/100]];
   return `<section>
     ${head('表情',b('portrait','ScanFace','顔に寄る','mini')+b('expression:normal','RotateCcw','表情を戻す','mini'))}
     <div class="choices">${entries(expressions).map(([k,[label]])=>b('expression:'+k,null,label,'raised'+active(f.enabled&&Object.entries(expression(k)).every(([key,val])=>f[key]===val)),label)).join('')}</div>
     ${toggle('face','表情を表示',f.enabled)}
-    </section><section class="pads">
+    </section>${nosePanel(obj,focus?.focus===JSON.stringify(state.view)?focus.angle:null)}<section class="pads">
     ${pads.map(([id,title,x,y])=>`<div>${title}<div class="xy" data-pad="${id}" title="ドラッグで${title}を調整"><em style="left:${50+50*x}%;top:${50+50*y}%"></em></div></div>`).join('')}
     </section><section>
     ${slider('anglesHead.2','首の傾き',obj.angles.head[2],-45,45)}
@@ -232,8 +244,10 @@ export function properties(state,ui,reset=false){
   if(!options.some(([k])=>k===ui.tab))ui.tab=options[0][0];
   $('tabs').innerHTML=options.map(([k,img,t])=>b('tab:'+k,img,t,active(ui.tab===k),t)).join('');
   const p=$('properties'),scroll=reset?0:p.scrollTop;
-  const controls=ui.tab==='fingers'?fingerPanel(obj,ui,state.limit,state.view.hand):ui.tab==='face'?facePanel(obj,state):ui.tab==='wear'?wardrobe(obj):ui.tab==='camera'?cameraPanel(state):ui.tab==='pose'?posePanel(state,ui,obj):doll&&!obj.handOnly?bodyPanel(obj):transform(obj);
+  const controls=ui.tab==='fingers'?fingerPanel(obj,ui,state.limit,state.view.hand):ui.tab==='face'?facePanel(obj,state,ui):ui.tab==='wear'?wardrobe(obj):ui.tab==='camera'?cameraPanel(state):ui.tab==='pose'?posePanel(state,ui,obj):doll&&!obj.handOnly?bodyPanel(obj):transform(obj);
   p.innerHTML=controls+(obj&&ui.tab!=='camera'?`<section class="object">${head(esc(obj.name),b('label','Pencil','名前を変更','mini')+b('duplicate','Copy','複製','mini')+b('remove','Trash2','削除','mini'))}</section>`:'');
+  const restore=p.querySelector('[data-do="restoreView"]');
+  if(restore)restore.disabled=ui.faceView?.id!==obj.id;
   p.scrollTop=scroll;
 }
 export function dialog(title,content,submit='閉じる'){
@@ -247,6 +261,7 @@ export const help=`<div class="help">
 <h3>素体・衣装・背景</h3><p>右の「体型」で素体の種類を選び、「衣装」で着せ替えます。左の「部屋」「教室」は背景を切り替えます。シーンで背景を選ぶと移動・削除できます。</p>
 <h3>アニメ・漫画と手指</h3><p>「アニメ＋」で全身、「詳細手＋」で手だけを追加できます。既存の素体は「体型」の描画スタイルで切り替えます。</p>
 <p>「手指」で左右を選び、甲・手のひら・斜めから拡大します。横の矢印で元の構図に戻ります。「この手だけを表示」中は、画像と関節座標にも選択中の手だけが入ります。指を選ぶと、関節ごとの曲げ、開き、ひねりが調整できます。単体の手の左右を切り替えると、登録済みのキーの指と手首も反転します。</p>
+<h3>鼻と横顔</h3><p>アニメ・漫画・デフォルメでは「表情」から鼻の高さ、鼻筋の高さ、鼻幅、鼻先の上下を調整できます。正面や左右の斜め・横のボタンで顔を拡大します。「元の構図に戻す」でカメラだけ戻せます。</p>
 <h3>スタジオ</h3><p>顔の向きと視線は「表情」の枠内でドラッグします。0秒で「キー追加」、再生位置を移動してポーズや表情、カメラを変更し、もう一度「キー追加」を押します。記録済みの時刻では「キー更新」を使います。</p>
 <p>再生ボタンまたはスペースでプレビューします。まばたき、呼吸、口パクは表情パネルの下部で切り替えられます。「録画」は先頭から指定秒数を無音の WebM にします。</p>
 <h3>素体を動かす</h3>

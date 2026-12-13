@@ -29,20 +29,19 @@ export function setModel(item,model){
     delete item.normalLook;
   }
 }
-export function sculptSkull(skull,style){
-  // Round forehead, reduced muzzle, short tapered chin. Maintain a full
-  // cranium in profile and keep facial landmarks on the animated UV surface.
-  const mini=style==='mini',long=style==='manga';
-  skull.splice(0,7,
-    [-1.8,.64,1.4,7.24],[-1.23,2.72,3.8,5.24],[.54,5.11,6.74,2.69],
-    [3.43,7.03,9.15,.58],[6.21,7.87,10.01,-.1],[9.52,8.06,10.32,-.31],
-    [12.72,7.92,10.48,-.46],[15.3,7.29,9.54,-.64]);
-  for(const row of skull)row[1]*=mini?1.075:long?.96:1;
-}
-
 // Two-tone cel lighting in world space. Use the same material parameters as
 // the editable costume and face, so changes also appear during playback.
+const facialVaryings=`
+  #ifdef SCULPT
+    varying vec3 localP;
+    varying vec3 localN;
+    varying vec3 localEye;
+    varying vec3 localLight;
+  #endif
+`;
 const vertex=`
+  ${facialVaryings}
+  uniform vec3 sun;
   varying vec3 vN;
   varying vec2 vUv;
   varying vec3 pigment;
@@ -53,10 +52,22 @@ const vertex=`
     #ifdef USE_COLOR
       pigment=color;
     #endif
-    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    vec4 p=modelViewMatrix*vec4(position,1.);
+    #ifdef SCULPT
+      localP=position;
+      localN=normal;
+      localEye=(isOrthographic?vec3(0.,0.,1.):-p.xyz)*mat3(modelViewMatrix);
+      localLight=normalize(sun*mat3(modelMatrix));
+    #endif
+    gl_Position=projectionMatrix*p;
   }
 `;
 const fragment=`
+  ${facialVaryings}
+  #ifdef SCULPT
+    uniform vec4 nose;
+    uniform float inkPass;
+  #endif
   varying vec3 vN;
   varying vec2 vUv;
   varying vec3 pigment;
@@ -73,10 +84,57 @@ const fragment=`
     float light=smoothstep(.72,.785,dotNL);
     vec3 darkSide=mix(vec3(.47,.46,.58),vec3(.88,.78,.75),face);
     vec3 tone=mix(darkSide,vec3(.90,.90,.94),level)+.108*light+.058*max(0.,dotNL);
+    #ifdef SCULPT
+      // Give the broad planes of the face a quiet, continuous light ramp.
+      // The actual normal is retained at the silhouette and under the nose.
+      vec3 eye=normalize(localEye);
+      vec3 ln=normalize(localN);
+      vec3 key=normalize(localLight);
+      float turn=smoothstep(.13,.94,abs(eye.x));
+      float front=smoothstep(5.,7.8,localP.z);
+      vec3 plane=normalize(vec3(localP.x*.115,(localP.y-8.)*.048,1.));
+      float broad=dot(key,plane);
+      float lit=smoothstep(.035,.17,broad);
+      vec3 skin=mix(vec3(.92,.725,.696),vec3(1.,.985,1.),lit);
+      tone=mix(tone,skin,front);
+
+      // Restrict the graphic accent to the surface turning under the tip.
+      // The bridge becomes more descriptive at oblique angles.
+      float x=localP.x/nose.y, y=localP.y-nose.x;
+      float strength=smoothstep(.8,2.6,nose.z);
+      float away=clamp(-key.x,-1.,1.);
+      float side=mix(.18,.46,turn);
+      float r=abs(x-away*(.09-y*.37));
+      float bottom=1.-smoothstep(.36,.56,-y);
+      float width=(side+.13*strength)*clamp(.96+y*.85,.28,1.);
+      float lower=smoothstep(.16,.59,-ln.y)*bottom*(1.-smoothstep(width-.075,width+.04,r));
+      float volume=smoothstep(.12,.7,ln.x*away-ln.y*.48);
+      float nearTip=(1.-smoothstep(.85,1.34,abs(x)))*(1.-smoothstep(.5,1.45,abs(y)));
+      float ridge=(1.-smoothstep(.39,.87,ln.z))*(1.-smoothstep(.6,1.24,abs(x)))
+                    *(1.-smoothstep(.65,2.82,y))*smoothstep(-.36,.20,y);
+      // For the far side of the bridge, suggest a fine line where
+      // the surface turns away, even before it occludes the far cheek.
+      float rim=(1.-smoothstep(.01,.21,dot(eye,ln)))*turn*nearTip*smoothstep(-.32,.04,y);
+      float highlight=(1.-smoothstep(.065,.135,length(vec2(x+.21*away,(y-.13)*.84))))*smoothstep(.08,.5,eye.z);
+      // Only reveal the paired, shallow hollows from below.
+      float under=smoothstep(.085,.5,-eye.y);
+      lower*=1.-.92*under;
+      float underside=under*smoothstep(.19,.7,-ln.y)
+           *(1.-smoothstep(.36,.93,length(vec2(x,y+.48))));
+      float hollow=under*(1.-smoothstep(.38,1.2,
+        length(vec2((abs(x)-.55)/.18,(y+.66)/.092))))*smoothstep(.12,.44,-ln.y);
+      float accent=max(max(lower*(.73+strength*.17),rim*.71),hollow*.57)+underside*.32+ridge*(.1+.3*turn);
+      tone*=mix(vec3(1.),vec3(.95,.70,.59),front*nearTip*volume*(.16+.36*turn));
+      tone*=mix(vec3(1.),vec3(.66,.34,.29),front*accent);
+      tone+=front*highlight*vec3(.12,.24,.36);
+    #endif
     vec3 color=baseColor*pigment*tone;
     #ifdef PORTRAIT
       vec3 details=texture2D(atlas,vUv).rgb;
       color*=details;
+      #ifdef SCULPT
+        if(inkPass>.5)color=details*(1.-front*max(.92*max(lower,hollow),.88*rim+.34*ridge*turn));
+      #endif
     #endif
     gl_FragColor=vec4(color,1.);
     #include <tonemapping_fragment>
@@ -108,8 +166,8 @@ export function illustrate(parts,shell){
       const material=new T.ShaderMaterial({
         vertexShader:vertex,fragmentShader:fragment,
         vertexColors:original.vertexColors,side:original.side,
-        defines:original.map?{PORTRAIT:1}:{},
-        uniforms:{baseColor:{value:original.color},sun:{value:sun},
+        defines:original.map?{PORTRAIT:1,...(obj.userData.sculpt?{SCULPT:1}:{})}:{},
+        uniforms:{nose:{value:obj.userData.sculpt},inkPass:{value:0},baseColor:{value:original.color},sun:{value:sun},
           atlas:{value:original.map},face:{value:original.map?1:original===shell?.48:0}}
       });
       if(original.map)material.userData.faceMap=original.map;

@@ -1,5 +1,6 @@
 import {handDefaults,buildHand,newHandParts} from './hands.js';
-import {illustrated,proportions,illustrate,sculptSkull} from './manga.js';
+import {sculptFace,noseDefaults} from './sculpt.js';
+import {illustrated,proportions,illustrate} from './manga.js';
 import {dress,outfit} from './wardrobe.js';
 import {faceDefaults,makeFace} from './portrait.js';
 import * as T from 'three';
@@ -120,7 +121,7 @@ export function preset(key){
   return a;
 }
 export function newDoll(id,key='run'){
-  return {id,type:'doll',model:'classic',handOnly:null,hands:handDefaults(),sex:'neutral',build:'regular',outfit:outfit(),face:faceDefaults(),name:'素体 '+String(id).padStart(2,'0'),visible:true,pos:[0,0,0],size:1,shape:{head:1,shoulders:1,pelvis:1,arms:1,legs:1,build:1},color:'#ede9df',pose:key,angles:preset(key)};
+  return {id,type:'doll',model:'classic',nose:noseDefaults(),handOnly:null,hands:handDefaults(),sex:'neutral',build:'regular',outfit:outfit(),face:faceDefaults(),name:'素体 '+String(id).padStart(2,'0'),visible:true,pos:[0,0,0],size:1,shape:{head:1,shoulders:1,pelvis:1,arms:1,legs:1,build:1},color:'#ede9df',pose:key,angles:preset(key)};
 }
 
 // Local coordinates in centimetres. Each profile row describes a horizontal
@@ -220,21 +221,28 @@ export function createRig(item){
   form(neck,'neck',[[1.6,5.3,5.1],[5,4.8,4.6,.2],[10,4.5,4.8,1]]);
   const head=node('head',neck,0,styled?9:10,.8);
   head.scale.setScalar(sh.head);
-  if(styled)ball(head,0,1.15,.1,3.82,3.54,3.95,hinge);
+  if(styled)ball(head,0,1.72,.1,3.72,3.42,3.91,hinge);
   else ball(head,0,0,0,4.3,4.2,4.4,hinge);
-  const skull=[[-2.1,1.9,2.8,6],[-1,3.9,4.8,4.65],[1.8,6.1,7.8,2.1],[5.4,7.35,9.85,.1],[8.4,7.7,10.25,-.4],[11,7.95,10.5,-.4],[14.4,7.5,9.8,-.65],[17.2,6.2,8.3,-.8],[19.3,4.2,5.6,-.9],[20.5,1.3,1.7,-1],[20.6,.1,.1,-1]];
-  if(male){skull[1][1]=4.9;skull[2][1]=6.7;}
-  if(female){skull[1][1]=3.5;skull[2][1]=5.8;}
-  if(styled)sculptSkull(skull,item.model);
-  const skullMesh=form(head,'skull'+item.sex+item.model,skull,shell,64);
-  if(item.face?.enabled){
-    if(!styled)form(head,'smallNose',[[4.98,.46,.4,9.85],[5.48,.7,.84,10.03],[6.08,.53,.58,9.97],[7.95,.3,.37,9.8]],shell,18);
-  }else form(head,'nose',[[4.9,1,1,9.8],[5.55,1.32,1.65,10],[6.35,1.12,1.38,10],[9.4,.75,.68,9.6]],shell,18);
-  const guide=(key,points)=>mesh(head,geometry(key,()=>new T.TubeGeometry(new T.CatmullRomCurve3(points),60,.112,6,false)),faceMat);
-  if(!item.face?.enabled)guide('meridian'+item.sex+item.model,skull.map(([y,,d,z])=>new T.Vector3(0,y,z+d+.037)));
-  if(!item.face?.enabled)guide('eyes',Array.from({length:41},(_,i)=>{
-    const a=i*Math.PI/40-Math.PI/2;return new T.Vector3(Math.sin(a)*7.78,8.55,Math.cos(a)*10.35-.4);
-  }));
+  const sculpt=styled?sculptFace(item):null,guideMeshes=[];
+  let skullMesh;
+  if(sculpt){
+    skullMesh=mesh(head,sculpt.geometry,shell);
+    skullMesh.userData.sculpt=sculpt.params;
+    if(!item.face.enabled)for(const g of sculpt.guides())guideMeshes.push(mesh(head,g,faceMat));
+  }else{
+    const skull=[[-2.1,1.9,2.8,6],[-1,3.9,4.8,4.65],[1.8,6.1,7.8,2.1],[5.4,7.35,9.85,.1],[8.4,7.7,10.25,-.4],[11,7.95,10.5,-.4],[14.4,7.5,9.8,-.65],[17.2,6.2,8.3,-.8],[19.3,4.2,5.6,-.9],[20.5,1.3,1.7,-1],[20.6,.1,.1,-1]];
+    if(male){skull[1][1]=4.9;skull[2][1]=6.7;}
+    if(female){skull[1][1]=3.5;skull[2][1]=5.8;}
+    skullMesh=form(head,'skull'+item.sex+item.model,skull,shell,64);
+    if(item.face?.enabled){
+      form(head,'smallNose',[[4.98,.46,.4,9.85],[5.48,.7,.84,10.03],[6.08,.53,.58,9.97],[7.95,.3,.37,9.8]],shell,18);
+    }else form(head,'nose',[[4.9,1,1,9.8],[5.55,1.32,1.65,10],[6.35,1.12,1.38,10],[9.4,.75,.68,9.6]],shell,18);
+    const guide=(key,points)=>mesh(head,geometry(key,()=>new T.TubeGeometry(new T.CatmullRomCurve3(points),60,.112,6,false)),faceMat);
+    if(!item.face?.enabled)guide('meridian'+item.sex+item.model,skull.map(([y,,d,z])=>new T.Vector3(0,y,z+d+.037)));
+    if(!item.face?.enabled)guide('eyes',Array.from({length:41},(_,i)=>{
+      const a=i*Math.PI/40-Math.PI/2;return new T.Vector3(Math.sin(a)*7.78,8.55,Math.cos(a)*10.35-.4);
+    }));
+  }
   for(const s of sides){
     const d=s==='R'?-1:1;
     ball(head,d*7.52,6.5,.2,1.16,2.27,1.49);
@@ -303,8 +311,16 @@ export function createRig(item){
       for(let i=0;i<pos.count;i++)min=Math.min(min,v.fromBufferAttribute(pos,i).applyMatrix4(foot.matrixWorld).y);
     }
     root.position.fromArray(item.pos);root.position.y-=min;root.updateMatrixWorld(true);
+    if(sculpt?.sync()&&guideMeshes.length){
+      sculpt.guides().forEach((g,i)=>{
+        const obj=guideMeshes[i];obj.geometry.dispose();obj.geometry=g;
+      });
+    }
     shell.color.set(item.color);syncHands();clothes.sync();face?.sync(motion);
   };
   sync();
-  return {root,nodes,parts,pickable,soles,shell,sync,tips,item,sun:ink?.sun,dispose(){details?.dispose();ink?.dispose();clothes.dispose();face?.dispose();shell.dispose();}};
+  return {root,nodes,parts,pickable,soles,shell,sync,tips,item,sun:ink?.sun,noseTip:sculpt?.tip,dispose(){
+    sculpt?.geometry.dispose();guideMeshes.forEach(o=>o.geometry.dispose());
+    details?.dispose();ink?.dispose();clothes.dispose();face?.dispose();shell.dispose();
+  }};
 }

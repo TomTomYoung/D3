@@ -72,11 +72,7 @@ function paint(c,f,m,model){
     c.beginPath();c.moveTo(-1.83,2.63+1.18*brow);c.quadraticCurveTo(.16,3.67+.61*brow,1.86,2.95-.21*brow);stroke(k,.24);
     c.restore();
   }
-  if(inked){
-    c.beginPath();c.moveTo(-.06,5.85);c.lineTo(-.23,5.47);c.lineTo(.035,5.36);
-    stroke('#c78670',.117);
-  }
-  const y=2.57,wide=1.62+.44*smile-.48*mouth+Math.max(0,smile)*.38;
+  const y=2.57,wide=(inked?1.36:1.62)+.44*smile-.48*mouth+Math.max(0,smile)*.38;
   c.beginPath();c.moveTo(-wide,y+.65*smile);
   c.quadraticCurveTo(0,y-.34*smile+mouth*.54,wide,y+.65*smile);
   if(mouth>.025){
@@ -84,7 +80,12 @@ function paint(c,f,m,model){
     c.fillStyle='#7d343f';c.fill();stroke(pink,.13);c.save();c.clip();
     oval(0,y-1.86*mouth,wide*.87,mouth*.86,'#f28d91');c.restore();
   }
-  else stroke(pink,.175);
+  else if(inked){
+    // A tapered, gently curved line stays legible as the lips turn away.
+    c.quadraticCurveTo(0,y-.34*smile-.29,-wide,y+.65*smile);
+    c.fillStyle='#913e47';c.fill();stroke('#913e47',.057);
+    oval(0,y-.59,.49,.075,'#f2d9d2');
+  }else stroke(pink,.175);
 }
 
 function hairGeometry(style,inked){
@@ -103,6 +104,9 @@ function hairGeometry(style,inked){
     }
   }
   const surface=(a,t,len,r,shade)=>{
+    // Keep the near eye visible in profile. Only the hanging side locks
+    // sweep back, leaving the bangs and the parting in place.
+    if(inked)a+=Math.sign(a)*.26*T.MathUtils.smoothstep(t,.85,1.26)*Math.exp(-(((Math.abs(a)-.86)/.57)**2));
     const phi=.005+Math.min(t,1)*1.55,extra=Math.max(0,t-1)*len;
     const w=Math.sin(phi)*r+.15*(1-Math.exp(-extra*.29))-.005*extra;
     return [Math.sin(a)*9.05*w,10.4+12.13*Math.cos(phi)-extra,-.76+Math.cos(a)*11.81*w-.035*extra,shade];
@@ -132,7 +136,7 @@ export function makeFace({item,head,skullMesh,mesh,geometry,shell}){
   const canvas=document.createElement('canvas');canvas.width=canvas.height=768;
   const ctx=canvas.getContext('2d'),texture=new T.CanvasTexture(canvas);
   texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
-  skullMesh.geometry=geometry('unwrapped'+item.sex+item.model,()=>unwrap(skullMesh.geometry));
+  if(!skullMesh.geometry.attributes.uv)skullMesh.geometry=geometry('unwrapped'+item.sex+item.model,()=>unwrap(skullMesh.geometry));
   const faceMat=shell.clone();faceMat.map=texture;skullMesh.material=faceMat;
   const hairMat=new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.64});
   faceMat.emissive.set(0x262222);faceMat.emissiveMap=texture;
