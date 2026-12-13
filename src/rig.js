@@ -1,5 +1,7 @@
+import {makeEars} from './ears.js';
 import {handDefaults,buildHand,newHandParts} from './hands.js';
-import {sculptFace,noseDefaults} from './sculpt.js';
+import {sculptFace} from './sculpt.js';
+import {featureDefaults,noseDefaults} from './features.js';
 import {illustrated,proportions,illustrate} from './manga.js';
 import {dress,outfit} from './wardrobe.js';
 import {faceDefaults,makeFace} from './portrait.js';
@@ -121,7 +123,7 @@ export function preset(key){
   return a;
 }
 export function newDoll(id,key='run'){
-  return {id,type:'doll',model:'classic',nose:noseDefaults(),handOnly:null,hands:handDefaults(),sex:'neutral',build:'regular',outfit:outfit(),face:faceDefaults(),name:'素体 '+String(id).padStart(2,'0'),visible:true,pos:[0,0,0],size:1,shape:{head:1,shoulders:1,pelvis:1,arms:1,legs:1,build:1},color:'#ede9df',pose:key,angles:preset(key)};
+  return {id,type:'doll',model:'classic',features:featureDefaults(),nose:noseDefaults(),handOnly:null,hands:handDefaults(),sex:'neutral',build:'regular',outfit:outfit(),face:faceDefaults(),name:'素体 '+String(id).padStart(2,'0'),visible:true,pos:[0,0,0],size:1,shape:{head:1,shoulders:1,pelvis:1,arms:1,legs:1,build:1},color:'#ede9df',pose:key,angles:preset(key)};
 }
 
 // Local coordinates in centimetres. Each profile row describes a horizontal
@@ -243,9 +245,11 @@ export function createRig(item){
       const a=i*Math.PI/40-Math.PI/2;return new T.Vector3(Math.sin(a)*7.78,8.55,Math.cos(a)*10.35-.4);
     }));
   }
+  const ears=styled?makeEars({item,head,mesh,shell,sculpt}):null;
+  const facePoints=styled?{...sculpt.eyes,...ears.landmarks,nose:sculpt.tip}:null;
   for(const s of sides){
     const d=s==='R'?-1:1;
-    ball(head,d*7.52,6.5,.2,1.16,2.27,1.49);
+    if(!ears)ball(head,d*7.52,6.5,.2,1.16,2.27,1.49);
     const clav=node(s+'clav',chest,d*5,21);
     ball(clav,7*d*W,0,0,7*W,4,5.5);
     const arm=node(s+'arm',clav,d*(19.9*W-5));
@@ -316,11 +320,11 @@ export function createRig(item){
         const obj=guideMeshes[i];obj.geometry.dispose();obj.geometry=g;
       });
     }
-    shell.color.set(item.color);syncHands();clothes.sync();face?.sync(motion);
+    ears?.sync();shell.color.set(item.color);syncHands();clothes.sync();face?.sync(motion);
   };
   sync();
-  return {root,nodes,parts,pickable,soles,shell,sync,tips,item,sun:ink?.sun,noseTip:sculpt?.tip,dispose(){
-    sculpt?.geometry.dispose();guideMeshes.forEach(o=>o.geometry.dispose());
+  return {root,nodes,parts,pickable,soles,shell,sync,tips,item,sun:ink?.sun,facePoints,noseTip:sculpt?.tip,dispose(){
+    ears?.dispose();sculpt?.geometry.dispose();guideMeshes.forEach(o=>o.geometry.dispose());
     details?.dispose();ink?.dispose();clothes.dispose();face?.dispose();shell.dispose();
   }};
 }

@@ -176,7 +176,7 @@ export function illustrate(parts,shell){
     obj.material=mats.get(original);
     // Outlines only on solid surfaces. The thin eyelids and fabric ribbons
     // already carry their own edges.
-    if(original.vertexColors||obj.geometry.type==='TubeGeometry'||obj.scale.y<.38)continue;
+    if((original.vertexColors&&!obj.userData.ear)||obj.geometry.type==='TubeGeometry'||obj.scale.y<.38)continue;
     const line=new T.Mesh(obj.geometry,ink);
     line.userData.isOutline=true;line.frustumCulled=obj.frustumCulled;
     obj.add(line);

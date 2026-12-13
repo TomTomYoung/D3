@@ -8,7 +8,8 @@
     "test": "node --test tests/*.test.js",
     "smoke": "node tests/browser.mjs",
     "studio": "node tests/studio-browser.mjs",
-    "manga": "node tests/manga-browser.mjs"
+    "manga": "node tests/manga-browser.mjs",
+    "faces": "node tests/features-browser.mjs"
   },
   "dependencies": {
     "lucide": "0.544.0",

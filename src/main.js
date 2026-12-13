@@ -1,4 +1,5 @@
-import {noseDefaults,focusFace} from './sculpt.js';
+import {focusFace} from './sculpt.js';
+import {noseDefaults,applyFacePreset,featureDefaults} from './features.js';
 import {frameHand,handDefaults} from './hands.js';
 import {setModel} from './manga.js';
 import {outfit,dimensions} from './wardrobe.js';
@@ -195,6 +196,9 @@ function changeSlider(key,value){
     case 'pos':item.pos[index]=value;break;
     case 'anglesHead':item.angles.head[index]=value;poseChanged();break;
     case 'nose':item.nose[index]=value;break;
+    case 'features':
+      if(['eye','brow','mouth'].includes(index)||(index==='cheek'&&axis==='blush'))readyFace(item);
+      item.features[index][axis]=value;break;
     case 'face':readyFace(item);item.face[index]=value;break;
     case 'angles':item.angles[ui.joint][index]=value;poseChanged();break;
     case 'rotation':(item.angles?.root||item.rot)[index]=value;break;
@@ -246,7 +250,7 @@ document.addEventListener('change',e=>{
     edit(()=>{const s=state.studio;s.seconds=clamp(Math.round(+el.value),min,60);s.frame=Math.min(s.frame,s.seconds*fps);});return;
   }
   if(['top','bottom','hair'].includes(el.id)){
-    edit(()=>{if(el.id==='hair'){current().face.hair=el.value;current().face.enabled=true;}else current().outfit[el.id]=el.value;});
+    edit(()=>{if(el.id==='hair'){current().face.hair=el.value;current().face.enabled=true;current().face.hideHair=false;}else current().outfit[el.id]=el.value;});
     return;
   }
   if(el.dataset.key||el.id==='color'||el.dataset.color){
@@ -299,7 +303,8 @@ async function action(key){
     if(view.hand&&!item.handOnly&&arg!=='fingers'&&arg!=='camera')return action('backView');
     properties(state,ui,true);render();return;
   }
-  if(cmd==='faceView'||cmd==='restoreView'||cmd==='resetNose'){
+  if(cmd==='feature'){ui.feature=arg;properties(state,ui);return;}
+  if(['faceView','restoreView','resetNose','resetFeature','facePreset'].includes(cmd)){
     commit();start();
     if(cmd==='faceView'){
       if(ui.faceView?.id!==item.id)ui.faceView={id:item.id,view:structuredClone(view)};
@@ -308,6 +313,10 @@ async function action(key){
     }else if(cmd==='restoreView'){
       if(ui.faceView?.id===item.id){state.view=ui.faceView.view;ui.faceView=null;}
       else notice('顔の向きのボタンで拡大すると、直前の構図に戻せます。');
+    }else if(cmd==='facePreset'){
+      applyFacePreset(item,arg);
+    }else if(cmd==='resetFeature'){
+      item.features[arg]=featureDefaults()[arg];
     }else item.nose=noseDefaults();
     finish();return;
   }
@@ -392,6 +401,12 @@ async function action(key){
         if(arg==='detail'||arg==='creases'){item.hands[arg]=!item.hands[arg];break;}
         if(arg==='shoes'){item.outfit.shoes=!item.outfit.shoes;break;}
         if(arg==='face'){item.face.enabled=!item.face.enabled;break;}
+        if(arg==='hideHair'||arg==='tucked'){
+          item.face[arg]=!item.face[arg];
+          item.face.enabled=true;
+          if(arg==='tucked')item.face.hideHair=false;
+          break;
+        }
         if(['smooth','blink','breath','talk','loop'].includes(arg)){state.studio[arg]=!state.studio[arg];break;}
         state[arg]=!state[arg];
         if(arg==='limit'&&state.limit){

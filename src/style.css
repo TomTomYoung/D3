@@ -239,3 +239,18 @@ body.recording #feedback{display:block;color:white}
 .grips button{padding:0 1px;height:27px;font-size:11px}
 .fingers{padding-bottom:14px}
 @media(max-height:650px){#scene{max-height:57%;overflow-y:auto;scrollbar-width:thin}}
+
+/* Character proportions and studio expression controls share the face tab. */
+.features h2{margin-bottom:10px}
+.features .hair-button{height:25px;font-size:11px;padding:0 6px;gap:5px;font-weight:400}
+.features .hair-button svg{width:14px;height:14px}
+.features .hair-button.active{color:var(--soft)}
+.face-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:9px}
+.face-presets button{font-size:12px;height:30px;padding:0}
+.features .segment{margin-bottom:8px}
+.feature-picker{position:sticky;top:0;z-index:1;padding-top:4px;background:var(--panel);gap:2px;margin-bottom:6px;border-bottom:1px solid var(--line);padding-bottom:5px}
+.feature-picker button:not(.mini){font-size:13px;height:28px;flex:1;padding:0}
+.feature-picker button.active{font-weight:600;color:#ffac7e;background:#4b352c}
+.feature-picker button.mini{margin-left:3px}
+.features .toggle{margin:3px 0 5px}
+.features .slider>span:first-child{min-width:74px}

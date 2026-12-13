@@ -1,4 +1,4 @@
-import {noseControls,noseDefaults} from './sculpt.js';
+import {featureDefaults,validFeatures,noseControls,noseDefaults} from './features.js';
 import {models} from './manga.js';
 import {handDefaults} from './hands.js';
 import {studioDefaults,fps} from './studio.js';
@@ -90,9 +90,10 @@ export async function projectFile(state,assets){
 function upgrade(st){
   st.studio??=studioDefaults();
   for(const item of st.items)if(item.type==='doll'){
-    item.nose??=noseDefaults();
+    item.nose??=noseDefaults();item.features??=featureDefaults();
     item.model??='classic';item.hands??=handDefaults();item.hands.digits??=handDefaults().digits;item.handOnly??=null;
-    item.face??=faceDefaults();item.sex??='neutral';item.build??='regular';item.outfit??=outfit();
+    item.face??=faceDefaults();item.face.hideHair??=false;item.face.tucked??=false;
+    item.sex??='neutral';item.build??='regular';item.outfit??=outfit();
   }
 }
 function validate(st){
@@ -112,6 +113,7 @@ function validate(st){
       if(!Object.keys(joints).every(k=>triple(o.angles[k]))||Object.keys(o.angles).length!==Object.keys(joints).length)return false;
       const color=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
       const f=o.face,d=o.outfit;
+      if(!validFeatures(o.features)||typeof f.hideHair!=='boolean'||typeof f.tucked!=='boolean')return false;
       if(!Object.entries(noseControls).every(([k,[,lo,hi]])=>num(o.nose[k])&&o.nose[k]>=lo&&o.nose[k]<=hi))return false;
       if(!Object.hasOwn(models,o.model)||![null,'R','L'].includes(o.handOnly))return false;
       if(!['size','length','width','girth'].every(k=>num(o.hands[k])&&o.hands[k]>.1&&o.hands[k]<5)||
