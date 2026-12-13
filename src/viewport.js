@@ -1,3 +1,4 @@
+import {interior} from './interiors.js';
 import * as T from 'three';
 import {DEG,createRig,newDoll,poses,joints} from './rig.js';
 
@@ -59,7 +60,7 @@ function lightRig(scene,shadow=false){
   if(shadow){
     sun.castShadow=true;
     Object.assign(sun.shadow.camera,{left:-200,right:200,top:200,bottom:-200,near:4,far:900});
-    sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.set(2048,2048);
+    sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.set(1024,1024);
     sun.shadow.bias=-.00021;sun.shadow.normalBias=.29;sun.shadow.radius=4;
   }
   const rim=new T.DirectionalLight(0xe7f0ff,2.21);rim.position.set(90,148,-130);
@@ -94,7 +95,7 @@ export class Viewport{
     if(this.w!==w||this.h!==h){this.w=w;this.h=h;this.renderer.setSize(w,h,false);}
   }
   rebuild(items,assets){
-    for(const {root,shell} of this.rigs.values()){this.scene.remove(root);shell?.dispose();}
+    for(const {root,dispose} of this.rigs.values()){this.scene.remove(root);dispose?.();}
     this.rigs.clear();
     this.contacts.children.forEach(c=>{c.material.dispose();c.geometry.dispose();});this.contacts.clear();
     for(const item of items){
@@ -106,20 +107,20 @@ export class Viewport{
           this.contacts.add(p);return p;
         });
       }else{
-        const root=new T.Group(),model=assets.get(item.asset).model.clone();
+        const root=new T.Group(),model=item.type==='set'?interior(item.layout).clone():assets.get(item.asset).model.clone();
         root.add(model);
         const sync=()=>{
           root.position.fromArray(item.pos);root.scale.setScalar(item.size);
           root.rotation.set(...item.rot.map(n=>n*DEG),'YXZ');root.updateMatrixWorld(true);
         };
-        rig={root,sync,item};
+        rig={root,sync,item,dispose(){if(item.type==='set')root.traverse(o=>{if(o.isInstancedMesh)o.dispose();});}};
       }
       this.rigs.set(item.id,rig);this.scene.add(rig.root);this.sync(item);
     }
   }
-  sync(item){
+  sync(item,motion){
     const rig=this.rigs.get(item.id);
-    rig.sync();rig.root.visible=item.visible;
+    rig.sync(motion);rig.root.visible=item.visible;
     if(!rig.contacts)return;
     rig.contacts.forEach((p,i)=>{
       p.visible=item.visible;
@@ -134,8 +135,9 @@ export class Viewport{
     const {view,grid,shadow,light}=state;
     this.camera=view.ortho?this.ortho:this.perspective;
     setCamera(this.camera,view,this.w/this.h);
-    this.grid.visible=grid&&!clean;
+    this.grid.visible=grid&&!clean&&!state.studio?.enabled;
     this.floor.visible=this.contacts.visible=shadow&&!clean;
+    this.sun.castShadow=!!shadow;
     this.sun.position.set(255*Math.sin(light*DEG),350,255*Math.cos(light*DEG));
     this.renderer.render(this.scene,this.camera);
   }
@@ -169,7 +171,7 @@ export class Viewport{
       const angle={stand:-18,run:-63,walk:-53,low:-47,sit:-54,wave:-12,jump:-34,think:-20}[key];
       setCamera(c,{...defaultView(),target:center.toArray(),yaw:angle,pitch:6,span:Math.max(size.y,137,.85*size.z,.85*size.x)*1.08},240/216);
       r.render(scene,c);
-      out[key]=r.domElement.toDataURL();scene.remove(rig.root);rig.shell.dispose();
+      out[key]=r.domElement.toDataURL();scene.remove(rig.root);rig.dispose();
     }
     r.setPixelRatio(pixel);r.setSize(Math.max(this.w,1),Math.max(this.h,1),false);
     return out;

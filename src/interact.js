@@ -50,7 +50,7 @@ export function overlay(vp,state,ui){
   drawGuides(ctx,vp,state);
   const rig=vp.rigs.get(state.selected);
   ui.hotspots=[];
-  if(rig?.item.visible&&rig.nodes&&ui.tab!=='camera'&&ui.tool!=='pan'){
+  if(!ui.playing&&rig?.item.visible&&rig.nodes&&!['camera','face','wear','body'].includes(ui.tab)&&ui.tool!=='pan'){
     for(const [id,node] of Object.entries(rig.nodes)){
       const active=ui.tool==='move'?id==='root':id===ui.joint;
       const [x,y,z]=vp.project(world(node));

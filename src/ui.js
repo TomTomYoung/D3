@@ -1,3 +1,6 @@
+import {sexes,builds,sets,tops,bottoms} from './wardrobe.js';
+import {expressions,expression,faceChannels} from './portrait.js';
+import {fps} from './studio.js';
 import {poses,joints,sides,fingers,handStyles} from './rig.js';
 import {button as b,icon as i,escapeText as esc} from './icons.js';
 export const $=id=>document.getElementById(id);
@@ -12,7 +15,8 @@ const toggle=(key,title,flag)=>`<button class="toggle" role="switch" aria-checke
 export function header(state){
   $('bar').innerHTML=`<div class="brand"><svg width="31" height="34" viewBox="0 0 32 34" fill="currentColor"><path d="M16 0 31 8 16 16 1 8Z M1 11 14.5 18.2V34L1 26.5Z M31 11v15.5L17.5 34V18.2l5.1-2.7v10.2l3.6-2V13.6Z"/></svg><strong>D3</strong><span>Pose Studio</span></div>
     <div class="actions">${b('left','PanelLeft','シーンを表示','compact')}${b('undo','Undo2','元に戻す (Ctrl+Z)')}${b('redo','Redo2','やり直す (Ctrl+Y)')}</div>
-    <button class="project" data-do="rename" title="プロジェクト名を変更"><span>${esc(state.name)}</span>${i('Pencil',14)}</button>
+    <button class="studio-switch${active(state.studio.enabled)}" data-do="studio" title="スタジオモードを切り替え">${i('Clapperboard')}<span>スタジオ</span></button>
+    <button class="project"  data-do="rename" title="プロジェクト名を変更"><span>${esc(state.name)}</span>${i('Pencil',14)}</button>
     <div class="actions">${b('help','CircleHelp','操作ガイド (?)')}${sep}${b('open','FolderOpen','プロジェクトを開く (Ctrl+O)','','<span>開く</span>')}${b('save','Save','プロジェクトを保存 (Ctrl+S)','','<span>保存</span>')}${b('export','Download','書き出し (Ctrl+E)','primary','<span>書き出し</span>')}${b('right','PanelRight','調整パネルを表示','compact')}</div>`;
 }
 export function historyButtons(undo,redo){
@@ -24,6 +28,7 @@ export function scene(state,thumbs){
     `<div class="layers">${state.items.map(obj=>`<div class="layer ${active(obj===item)} ${!obj.visible?'hidden-layer':''}">
       <button data-do="select:${obj.id}" title="${esc(obj.name)}">${i(obj.type==='doll'?'PersonStanding':'Box',19)}<span>${esc(obj.name)}</span></button>
       ${b('visible:'+obj.id,obj.visible?'Eye':'EyeOff',obj.visible?'非表示':'表示','mini')}</div>`).join('')}</div>
+      <div class="locations">${[['room','House','部屋'],['classroom','School','教室']].map(([k,img,t])=>b('set:'+k,img,t+'を配置','raised'+active(state.items.some(o=>o.layout===k&&o.visible)),t)).join('')}</div>
       <button class="load" title="GLB・glTF・OBJ と関連ファイルを一緒に選択" data-do="import">${i('FileBox')}背景を読み込む</button>`;
   const scroll=$('presets').scrollTop;
   $('presets').innerHTML=head('ポーズプリセット')+
@@ -84,9 +89,75 @@ function posePanel(state,ui,obj){
       <div class="duo">${b('mirror','FlipHorizontal2','左右反転','raised','左右反転')}${b('neutral','RotateCcw','直立に戻す','raised','直立に戻す')}</div>
     </section>`;
 }
+const entries=o=>Object.entries(o);
+const swatch=(key,title,color)=>`<label class="color">${title}<input type="color" data-color="${key}" value="${color}"></label>`;
+const setting=(k,label,options,value)=>`<div class="setting"><span>${label}</span>${select(k,opt(entries(options),value),label)}</div>`;
+function bodyChoice(obj){
+  return `<section>${head('素体の種類')}${segment(entries(sexes),obj.sex,'sex')}
+  <div class="choices">${entries(builds).map(([k,label])=>b('build:'+k,null,label,'raised'+active(k===obj.build),label)).join('')}</div></section>`;
+}
+function wardrobe(obj){
+  const d=obj.outfit;
+  return `<section>${head('コーディネート',b('wear:plain','RotateCcw','素体に戻す','mini'))}
+    <div class="outfits">${entries(sets).slice(1).map(([key,[label,top,bottom,shoes,fabric,trousers]])=>
+      `<button class="raised ${active(d.top===top&&d.bottom===bottom&&d.shoes===shoes&&d.fabric===fabric&&d.trousers===trousers)}" data-do="wear:${key}">
+        <span style="--fabric:${fabric};--pants:${trousers}">${i('Shirt',23)}</span>${label}</button>`).join('')}</div></section>
+    <section>${head('着せ替え')}
+    ${setting('top','トップス',tops,d.top)}${setting('bottom','ボトムス',bottoms,d.bottom)}
+    ${toggle('shoes','スニーカー',d.shoes)}</section>
+    <section>${head('配色') }${swatch('fabric','トップス',d.fabric)}${swatch('trousers','ボトムス',d.trousers)}
+    ${swatch('accent','ネクタイ',d.accent)}${swatch('leather','靴',d.leather)}</section>`;
+}
+function facePanel(obj,state){
+  const f=obj.face,t=state.studio;
+  const pads=[['head','顔の向き',obj.angles.head[1]/65,obj.angles.head[0]/55],['gaze','視線',f.gazeX/100,-f.gazeY/100]];
+  return `<section>
+    ${head('表情',b('portrait','ScanFace','顔に寄る','mini')+b('expression:normal','RotateCcw','表情を戻す','mini'))}
+    <div class="choices">${entries(expressions).map(([k,[label]])=>b('expression:'+k,null,label,'raised'+active(f.enabled&&Object.entries(expression(k)).every(([key,val])=>f[key]===val)),label)).join('')}</div>
+    ${toggle('face','表情を表示',f.enabled)}
+    </section><section class="pads">
+    ${pads.map(([id,title,x,y])=>`<div>${title}<div class="xy" data-pad="${id}" title="ドラッグで${title}を調整"><em style="left:${50+50*x}%;top:${50+50*y}%"></em></div></div>`).join('')}
+    </section><section>
+    ${slider('anglesHead.2','首の傾き',obj.angles.head[2],-45,45)}
+    ${entries({eyeR:'右目の開き',eyeL:'左目の開き',brow:'眉の角度',mouth:'口の開き',smile:'口角'}).map(([k,label])=>slider('face.'+k,label,f[k],...faceChannels[k],'%')).join('')}
+    </section>
+    <section>${head('髪と瞳')}${setting('hair','髪型',{none:'なし',short:'ショート',bob:'ボブ',long:'ロング'},f.hair)}
+    ${swatch('hairColor','髪色',f.hairColor)}${swatch('iris','瞳の色',f.iris)}</section>
+    ${t.enabled?`<section>${head('自動モーション')}${toggle('blink','まばたき',t.blink)}${toggle('breath','呼吸・髪の揺れ',t.breath)}${toggle('talk','口パク',t.talk)}</section>`:''}`;
+}
+export function timeline(state,ui){
+  const t=state.studio,el=$('timeline');
+  el.hidden=!t.enabled;document.body.classList.toggle('studio',t.enabled);
+  if(!t.enabled){el.innerHTML='';return;}
+  const end=t.seconds*fps;
+  const onKey=t.keys.some(k=>k.at===t.frame);
+  el.innerHTML=`<div class="transport">
+      ${b('begin','SkipBack','先頭へ')}${b('play',ui.playing?'Pause':'Play',ui.playing?'一時停止':'再生','play')}
+      ${b('toggle:loop','Repeat2','ループ再生',active(t.loop))}
+      <output id="time"></output>${sep}
+      ${b('key','DiamondPlus','現在の全員の姿勢、表情、カメラを記録','key',onKey?'キー更新':'キー追加')}
+      ${b('unkey','DiamondMinus','現在のキーを削除')}
+      <span class="grow"></span>
+      <label class="duration"><input id="duration" type="number" aria-label="再生時間" min="1" max="60" step="1" value="${t.seconds}">秒</label>
+      ${b('toggle:smooth','AudioLines','滑らかに補間',active(t.smooth))}
+      ${b('record','Video','WebM 動画を保存','video','<span>録画</span>')}
+    </div>
+    <div class="ruler"><div class="ticks">${Array.from({length:7},(_,i)=>`<span>${round(i*t.seconds/6)}s</span>`).join('')}</div>
+      <div class="track"><div class="scrubline"></div>${t.keys.map(k=>`<button data-do="seek:${k.at}" style="left:${100*k.at/end}%" title="${round(k.at/fps)} 秒へ" class="mark${active(k.at===t.frame)}"></button>`).join('')}
+      <input type="range" id="scrub" min="0" max="${end}" step="1" aria-label="再生位置" value="${t.frame}"></div></div>`;
+  el.querySelector('[data-do="unkey"]').disabled=!onKey;
+  updateTime(t);
+}
+export function updateTime(t){
+  if(!$('time'))return;
+  $('time').textContent=(t.frame/fps).toFixed(2)+' s';
+  $('scrub').value=t.frame;
+  $('timeline').style.setProperty('--time',t.frame*100/(t.seconds*fps)+'%');
+}
+
 const shapes={head:'頭の大きさ',shoulders:'肩幅',pelvis:'腰幅',arms:'腕の長さ',legs:'脚の長さ',build:'太さ'};
 function bodyPanel(obj){
-  return `<section>${head('プロポーション',b('resetShape','RotateCcw','体型をリセット','mini'))}
+  return bodyChoice(obj)+`<section>${head('プロポーション',b('resetShape','RotateCcw','体型をリセット','mini'))}
     ${Object.entries(shapes).map(([key,label])=>slider('shape.'+key,label,obj.shape[key]*100,75,130,'%')).join('')}
     <label class="color">素体の色<input type="color" id="color" value="${obj.color}"></label></section>`+transform(obj);
 }
@@ -111,12 +182,12 @@ function cameraPanel(state){
 }
 export function properties(state,ui,reset=false){
   const obj=selected(state),doll=obj?.type==='doll';
-  const options=doll?[['pose','PersonStanding','ポーズ'],['body','Settings2','体型・配置']]:obj?[['body','Box','背景の配置']]:[];
+  const options=doll?[['pose','PersonStanding','ポーズ'],['body','UserRound','体型'],['wear','Shirt','衣装'],['face','Smile','表情']]:obj?[['body','Box','背景の配置']]:[];
   options.push(['camera','Camera','カメラ']);
   if(!options.some(([k])=>k===ui.tab))ui.tab=options[0][0];
   $('tabs').innerHTML=options.map(([k,img,t])=>b('tab:'+k,img,t,active(ui.tab===k),t)).join('');
   const p=$('properties'),scroll=reset?0:p.scrollTop;
-  const controls=ui.tab==='camera'?cameraPanel(state):ui.tab==='pose'?posePanel(state,ui,obj):doll?bodyPanel(obj):transform(obj);
+  const controls=ui.tab==='face'?facePanel(obj,state):ui.tab==='wear'?wardrobe(obj):ui.tab==='camera'?cameraPanel(state):ui.tab==='pose'?posePanel(state,ui,obj):doll?bodyPanel(obj):transform(obj);
   p.innerHTML=controls+(obj&&ui.tab!=='camera'?`<section class="object">${head(esc(obj.name),b('label','Pencil','名前を変更','mini')+b('duplicate','Copy','複製','mini')+b('remove','Trash2','削除','mini'))}</section>`:'');
   p.scrollTop=scroll;
 }
@@ -128,6 +199,9 @@ export function dialog(title,content,submit='閉じる'){
   return new Promise(done=>el.onclose=()=>done(el.returnValue==='ok'));
 }
 export const help=`<div class="help">
+<h3>素体・衣装・背景</h3><p>右の「体型」で素体の種類を選び、「衣装」で着せ替えます。左の「部屋」「教室」は背景を切り替えます。シーンで背景を選ぶと移動・削除できます。</p>
+<h3>スタジオ</h3><p>顔の向きと視線は「表情」の枠内でドラッグします。0秒で「キー追加」、再生位置を移動してポーズや表情、カメラを変更し、もう一度「キー追加」を押します。記録済みの時刻では「キー更新」を使います。</p>
+<p>再生ボタンまたはスペースでプレビューします。まばたき、呼吸、口パクは表情パネルの下部で切り替えられます。「録画」は先頭から指定秒数を無音の WebM にします。</p>
 <h3>素体を動かす</h3>
 <p>部位をクリックし、右のスライダーまたは数値で角度を調整します。選択ツールで手首・手のひら・足首をドラッグすると、ひじ・ひざも連動します。ほかの部位はドラッグで回転します。Shift を押しながら左右に動かすとひねれます。</p>
 <p>回転ツールでは手首や足首も単独で回転します。指は拡大してクリックするか、関節名の一覧から各節を選べます。関節をダブルクリックすると、その部分に寄ります。</p>

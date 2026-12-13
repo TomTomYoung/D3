@@ -1,3 +1,7 @@
+import {studioDefaults,fps} from './studio.js';
+import {faceDefaults,faceChannels} from './portrait.js';
+import {sexes,builds,tops,bottoms,outfit} from './wardrobe.js';
+import {sets3D} from './interiors.js';
 import * as T from 'three';
 import {OBJLoader} from 'three/addons/loaders/OBJLoader.js';
 import {MTLLoader} from 'three/addons/loaders/MTLLoader.js';
@@ -5,7 +9,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {joints,newDoll} from './rig.js';
 import {defaultView} from './viewport.js';
 
-export const initialState=()=>({name:'無題のシーン',items:[newDoll(1)],selected:1,view:defaultView(),limit:true,shadow:true,light:-38,grid:true,points:false,thirds:false});
+export const initialState=()=>({studio:studioDefaults(),name:'無題のシーン',items:[newDoll(1)],selected:1,view:defaultView(),limit:true,shadow:true,light:-38,grid:true,points:false,thirds:false});
 export function download(blob,name){
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);a.download=name;
@@ -78,7 +82,13 @@ export async function projectFile(state,assets){
     for(const file of assets.get(id).files)files.push({name:file.name,data:await data(file)});
     sources.push({id,files});
   }
-  return {format:'D3-PoseStudio',version:1,state,sources};
+  return {format:'D3-PoseStudio',version:2,state,sources};
+}
+function upgrade(st){
+  st.studio??=studioDefaults();
+  for(const item of st.items)if(item.type==='doll'){
+    item.face??=faceDefaults();item.sex??='neutral';item.build??='regular';item.outfit??=outfit();
+  }
 }
 function validate(st){
   const num=Number.isFinite,triple=a=>Array.isArray(a)&&a.length===3&&a.every(num);
@@ -95,13 +105,33 @@ function validate(st){
       if(!/^#[0-9a-f]{6}$/i.test(o.color)||!o.shape||!o.angles)return false;
       if(!Object.keys(newDoll(0).shape).every(k=>num(o.shape[k])&&o.shape[k]>0))return false;
       if(!Object.keys(joints).every(k=>triple(o.angles[k]))||Object.keys(o.angles).length!==Object.keys(joints).length)return false;
+      const color=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+      const f=o.face,d=o.outfit;
+      if(!Object.hasOwn(sexes,o.sex)||!Object.hasOwn(builds,o.build)||!Object.hasOwn(tops,d.top)||!Object.hasOwn(bottoms,d.bottom)||
+        !['none','short','bob','long'].includes(f.hair)||![d.fabric,d.trousers,d.leather,d.accent,f.hairColor,f.iris].every(color)||
+        !Object.keys(faceChannels).every(k=>num(f[k])))return false;
+    }else if(o.type==='set'){
+      if(!Object.hasOwn(sets3D,o.layout)||!triple(o.rot))return false;
     }else if(o.type!=='background'||!triple(o.rot)||!string(o.asset))return false;
+  }
+  const t=st.studio;
+  if(!num(t.frame)||!Number.isInteger(t.seconds)||t.seconds<1||t.seconds>60||!Array.isArray(t.keys)||t.frame<0||t.frame>fps*t.seconds)return false;
+  let last=-1;
+  for(const key of t.keys){
+    if(!Number.isInteger(key.at)||key.at<=last||key.at>fps*t.seconds||!Array.isArray(key.actors))return false;
+    last=key.at;
+    if(!triple(key.view?.target)||!['yaw','pitch','roll','fov','span'].every(k=>num(key.view[k]))||key.view.span<=0)return false;
+    for(const a of key.actors){
+      if(!Number.isSafeInteger(a.id)||!num(a.size)||a.size<=0||!triple(a.pos)||!Object.keys(joints).every(k=>triple(a.angles?.[k]))||
+        !Object.keys(faceChannels).every(k=>num(a.face?.[k])))return false;
+    }
   }
   return !ids.size||ids.has(st.selected);
 }
 export async function readProject(file){
   const p=JSON.parse(await file.text());
-  if(p.format!=='D3-PoseStudio'||p.version!==1||!validate(p.state)||!Array.isArray(p.sources))throw Error('D3 の編集用プロジェクトを選択してください。');
+  if(p.state&&Array.isArray(p.state.items))upgrade(p.state);
+  if(p.format!=='D3-PoseStudio'||![1,2].includes(p.version)||!validate(p.state)||!Array.isArray(p.sources))throw Error('D3 の編集用プロジェクトを選択してください。');
   const assets=new Map();
   for(const {id,files} of p.sources){
     const raw=files.map(f=>{

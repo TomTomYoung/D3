@@ -1,3 +1,5 @@
+import {dress,outfit} from './wardrobe.js';
+import {faceDefaults,makeFace} from './portrait.js';
 import * as T from 'three';
 
 export const DEG=Math.PI/180;
@@ -94,7 +96,7 @@ export function preset(key){
   return a;
 }
 export function newDoll(id,key='run'){
-  return {id,type:'doll',name:'素体 '+String(id).padStart(2,'0'),visible:true,pos:[0,0,0],size:1,shape:{head:1,shoulders:1,pelvis:1,arms:1,legs:1,build:1},color:'#ede9df',pose:key,angles:preset(key)};
+  return {id,type:'doll',sex:'neutral',build:'regular',outfit:outfit(),face:faceDefaults(),name:'素体 '+String(id).padStart(2,'0'),visible:true,pos:[0,0,0],size:1,shape:{head:1,shoulders:1,pelvis:1,arms:1,legs:1,build:1},color:'#ede9df',pose:key,angles:preset(key)};
 }
 
 // Local coordinates in centimetres. Each profile row describes a horizontal
@@ -152,14 +154,16 @@ export function createRig(item){
     ball(parent,sign*(w+.51),0,0,.13,r*.26,r*.26,inset);
   };
   const sh=item.shape, B=sh.build, W=sh.shoulders, H=sh.pelvis, A=sh.arms, L=sh.legs;
+  const female=item.sex==='female',male=item.sex==='male',waistScale=female?.91:male?1.06:1;
   const root=node('root'),hip=node('hip',root);
   form(hip,'hip',[[-9,3,4],[-7,9,8,-1],[-4,13.6,10,-1],[1,15,10.8,-1],[6,14,10],[9,12.6,8.7],[10,11,8]]).scale.set(H,1,B);
   const waist=node('waist',hip,0,10);
-  ball(waist,0,.4,0,10.9*B,5.7,7.7*B,hinge);
-  form(waist,'abdomen',[[1.5,10.7,7.8],[3,11.6,8],[8,11.8,8.3],[14,13.2,9],[15,12,8]]).scale.set(B,1,B);
+  ball(waist,0,.4,0,10.9*B*waistScale,5.7,7.7*B,hinge);
+  form(waist,'abdomen',[[1.5,10.7,7.8],[3,11.6,8],[8,11.8,8.3],[14,13.2,9],[15,12,8]]).scale.set(B*waistScale,1,B);
   const chest=node('chest',waist,0,15);
   ball(chest,0,0,0,11.7*B,4.8,8.1*B,hinge);
-  form(chest,'ribcage',[[.8,12.2,8.6],[3,13.5,9.5],[9,15.9,10.9,.1],[15,17.4,11.5,.5],[19,17.9,11,.5],[22,17.2,9.6],[24,14.2,8.6],[26,9,6.8],[27,6.1,5.9]]).scale.set(W,1,B);
+  form(chest,'ribcage'+item.sex,female?
+    [[.8,11.9,8.45],[4,13.4,9.5],[10,16.8,11,1.45],[14,17.6,12.5,1.86],[18,17.7,11.8,1.05],[22,16.3,9.85],[24,13.8,8.5],[26,8.9,6.7],[27,6,5.9]]:[[.8,12.2,8.6],[3,13.5,9.5],[9,15.9,10.9,.1],[15,17.4,11.5,.5],[19,17.9,11,.5],[22,17.2,9.6],[24,14.2,8.6],[26,9,6.8],[27,6.1,5.9]]).scale.set(W,1,B);
   const neck=node('neck',chest,0,26);
   ball(neck,0,1,0,5.6,3.3,5.4,hinge);
   form(neck,'neck',[[1.6,5.3,5.1],[5,4.8,4.6,.2],[10,4.5,4.8,1]]);
@@ -167,11 +171,15 @@ export function createRig(item){
   head.scale.setScalar(sh.head);
   ball(head,0,0,0,4.3,4.2,4.4,hinge);
   const skull=[[-2.1,1.9,2.8,6],[-1,3.9,4.8,4.65],[1.8,6.1,7.8,2.1],[5.4,7.35,9.85,.1],[8.4,7.7,10.25,-.4],[11,7.95,10.5,-.4],[14.4,7.5,9.8,-.65],[17.2,6.2,8.3,-.8],[19.3,4.2,5.6,-.9],[20.5,1.3,1.7,-1],[20.6,.1,.1,-1]];
-  form(head,'skull',skull,shell,48);
-  form(head,'nose',[[4.9,1,1,9.8],[5.55,1.32,1.65,10],[6.35,1.12,1.38,10],[9.4,.75,.68,9.6]],shell,18);
+  if(male){skull[1][1]=4.9;skull[2][1]=6.7;}
+  if(female){skull[1][1]=3.5;skull[2][1]=5.8;}
+  const skullMesh=form(head,'skull'+item.sex,skull,shell,64);
+  if(item.face?.enabled){
+    form(head,'smallNose',[[4.98,.46,.4,9.85],[5.48,.7,.84,10.03],[6.08,.53,.58,9.97],[7.95,.3,.37,9.8]],shell,18);
+  }else form(head,'nose',[[4.9,1,1,9.8],[5.55,1.32,1.65,10],[6.35,1.12,1.38,10],[9.4,.75,.68,9.6]],shell,18);
   const guide=(key,points)=>mesh(head,geometry(key,()=>new T.TubeGeometry(new T.CatmullRomCurve3(points),60,.112,6,false)),faceMat);
-  guide('meridian',skull.map(([y,,d,z])=>new T.Vector3(0,y,z+d+.037)));
-  guide('eyes',Array.from({length:41},(_,i)=>{
+  if(!item.face?.enabled)guide('meridian'+item.sex,skull.map(([y,,d,z])=>new T.Vector3(0,y,z+d+.037)));
+  if(!item.face?.enabled)guide('eyes',Array.from({length:41},(_,i)=>{
     const a=i*Math.PI/40-Math.PI/2;return new T.Vector3(Math.sin(a)*7.78,8.55,Math.cos(a)*10.35-.4);
   }));
   for(const s of sides){
@@ -215,11 +223,18 @@ export function createRig(item){
     const front=form(toe,'toes',[[-2.36,4.24,5.03,2.09],[-1.67,4.97,5.46,2.17],[0,5,5.52,2.27],[1.45,4.8,5.18,2.2],[2.49,4.1,4.06,1.32]]);
     soles.push(heel,front);
   }
-  const sync=()=>{
+  const clothes=dress({item,nodes,form,mesh,ball,parts,pickable,soles,geometry});
+  const face=item.face?.enabled?makeFace({item,head,skullMesh,mesh,ball,geometry,shell}):null;
+  const sync=(motion={})=>{
     root.scale.setScalar(item.size);
     for(const [id,obj] of Object.entries(nodes)){
       const [x,y,z]=item.angles[id];obj.rotation.set(x*DEG,y*DEG,z*DEG,/elbow|knee/.test(id)?'XZY':'YXZ');
     }
+    if(motion.breath){
+      chest.rotation.x-=motion.breath*.021;
+      chest.position.y=15+motion.breath*.45;
+      neck.rotation.x+=motion.breath*.015;
+    }else chest.position.y=15;
     root.position.set(0,0,0);root.updateMatrixWorld(true);
     // The lowest vertex of either sole stays on the floor through edits.
     let min=Infinity;
@@ -229,8 +244,8 @@ export function createRig(item){
       for(let i=0;i<pos.count;i++)min=Math.min(min,v.fromBufferAttribute(pos,i).applyMatrix4(foot.matrixWorld).y);
     }
     root.position.fromArray(item.pos);root.position.y-=min;root.updateMatrixWorld(true);
-    shell.color.set(item.color);
+    shell.color.set(item.color);clothes.sync();face?.sync(motion);
   };
   sync();
-  return {root,nodes,parts,pickable,soles,shell,sync,tips,item};
+  return {root,nodes,parts,pickable,soles,shell,sync,tips,item,dispose(){clothes.dispose();face?.dispose();shell.dispose();}};
 }

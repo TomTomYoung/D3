@@ -1,0 +1,142 @@
+import * as T from 'three';
+
+export const expressions={
+  normal:['通常',100,100,5,0,0],smile:['笑顔',78,78,85,28,20],
+  wink:['ウィンク',0,92,77,14,14],angry:['怒り',85,85,-58,9,-91],
+  sad:['困る',77,77,-68,3,77],surprise:['驚き',100,100,-8,82,98]
+};
+export const faceChannels={eyeR:[0,100],eyeL:[0,100],smile:[-100,100],mouth:[0,100],brow:[-100,100],gazeX:[-100,100],gazeY:[-100,100]};
+export function expression(id){
+  const [,eyeR,eyeL,smile,mouth,brow]=expressions[id];
+  return {eyeR,eyeL,smile,mouth,brow};
+}
+export const faceDefaults=()=>({enabled:false,hair:'bob',hairColor:'#29466b',iris:'#247c8a',gazeX:0,gazeY:0,...expression('normal')});
+
+// The UV seam is at the back of the skull. Eyelids mask the iris and highlights
+// in head-local coordinates, so a turned head retains the same expression.
+function unwrap(source){
+  const g=source.toNonIndexed(),p=g.attributes.position,uv=[];
+  for(let i=0;i<p.count;i+=3){
+    const angles=[0,1,2].map(j=>Math.atan2(p.getX(i+j),p.getZ(i+j)));
+    const seam=Math.max(...angles)-Math.min(...angles)>Math.PI;
+    for(let j=0;j<3;j++){
+      const a=angles[j]+(seam&&angles[j]<0?2*Math.PI:0);
+      uv.push(.5+a/2.68,(p.getY(i+j)+2.4)/23.2);
+    }
+  }
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));return g;
+}
+function paint(c,f,m){
+  const k='#262234',dark='#201e30',pink='#bd535b';
+  c.setTransform(1,0,0,1,0,0);
+  c.fillStyle='white';c.fillRect(0,0,768,768);
+  c.setTransform(768/20.6,0,0,-768/23.2,384,768-2.4*768/23.2);
+  c.lineJoin='round';c.lineCap='round';
+  const oval=(x,y,w,h,col)=>{
+    c.beginPath();c.ellipse(x,y,w,h,0,0,Math.PI*2);c.fillStyle=col;c.fill();
+  };
+  const stroke=(col,width)=>{c.strokeStyle=col;c.lineWidth=width;c.stroke();};
+  const smile=f.smile/100,mouth=Math.max(f.mouth/100,m.talk||0),brow=f.brow/100;
+  for(const side of [-1,1]){
+    c.save();c.scale(side,1);c.translate(3.48,8.08);
+    const open=(side===-1?f.eyeR:f.eyeL)/100*(1-(m.blink||0));
+    const high=1.47*open,low=1.53*open;
+    const outer=.31-.22*brow;
+    const lash=()=>{
+      c.beginPath();c.moveTo(-1.94,-.02);c.bezierCurveTo(-1.51,high*1.29+.26,1.01,high*1.35+.11,1.91,outer);
+    };
+    const glow=c.createRadialGradient(.26,-2.22,0,.26,-2.22,2.43);
+    glow.addColorStop(0,'rgba(250,131,124,'+(.15+Math.max(0,smile)*.19)+')');
+    glow.addColorStop(1,'rgba(255,183,165,0)');oval(.26,-2.22,2.6,1.5,glow);
+    if(open>.055){
+      lash();c.bezierCurveTo(1.58,-low*1.48,-1.29,-low*1.19,-1.94,-.02);
+      c.fillStyle='#fff';c.fill();c.save();c.clip();
+      const x=-.18+side*f.gazeX/100*1.1,y=f.gazeY/100*.82+.12;
+      const grad=c.createLinearGradient(0,1.12,0,-1.29);
+      grad.addColorStop(0,dark);grad.addColorStop(.67,f.iris);grad.addColorStop(1,'#82d5db');
+      oval(x,y,1.28,1.71,k);oval(x,y,1.14,1.55,grad);oval(x,y+.26,.62,1.06,dark);
+      oval(x-.38*side,y+.73,.37,.39,'white');oval(x+.52*side,y-.59,.16,.15,'#fafaff');
+      c.restore();
+      c.beginPath();c.moveTo(.64,-low*.88);c.quadraticCurveTo(1.54,-low*.72,1.91,outer);stroke(k,.1);
+    }
+    lash();stroke(k,.28);
+    c.beginPath();c.moveTo(.32,high*.94+.18);c.quadraticCurveTo(1.23,high*1.12+.18,2.26,outer+.28);c.lineTo(1.78,outer-.23);c.fillStyle=k;c.fill();
+    c.beginPath();c.moveTo(1.53,outer+high*.46);c.lineTo(1.98,outer+high*.49+.26);stroke(k,.17);
+    c.beginPath();c.moveTo(-1.83,2.63+1.18*brow);c.quadraticCurveTo(.16,3.67+.61*brow,1.86,2.95-.21*brow);stroke(k,.24);
+    c.restore();
+  }
+  const y=2.57,wide=1.62+.44*smile-.48*mouth+Math.max(0,smile)*.38;
+  c.beginPath();c.moveTo(-wide,y+.65*smile);
+  c.quadraticCurveTo(0,y-.34*smile+mouth*.54,wide,y+.65*smile);
+  if(mouth>.025){
+    c.quadraticCurveTo(0,y-.34*smile-4.2*mouth,-wide,y+.65*smile);
+    c.fillStyle='#7d343f';c.fill();stroke(pink,.13);c.save();c.clip();
+    oval(0,y-1.86*mouth,wide*.87,mouth*.86,'#f28d91');c.restore();
+  }
+  else stroke(pink,.175);
+}
+
+function hairGeometry(style){
+  const coords=[],indices=[],colors=[];
+  const length=style==='short'?5.2:style==='long'?31:14;
+  // Layered curved locks follow the cranium and taper below the hairline.
+  function patch(around,down,fn){
+    const start=coords.length/3;
+    for(let k=0;k<=down;k++)for(let j=0;j<=around;j++){
+      const [x,y,z,h]=fn(j/around,k/down);
+      coords.push(x,y,z);colors.push(h,h,h);
+      if(k&&j){
+        const a=start+k*(around+1)+j;
+        indices.push(a-around-2,a-1,a,a-around-2,a,a-around-1);
+      }
+    }
+  }
+  const surface=(a,t,len,r,shade)=>{
+    const phi=.005+Math.min(t,1)*1.55,extra=Math.max(0,t-1)*len;
+    const w=Math.sin(phi)*r+.15*(1-Math.exp(-extra*.29))-.005*extra;
+    return [Math.sin(a)*9.05*w,10.4+12.13*Math.cos(phi)-extra,-.76+Math.cos(a)*11.81*w-.035*extra,shade];
+  };
+  patch(80,24,(u,v)=>{
+    const a=(u-.5)*Math.PI*2,side=T.MathUtils.smoothstep(Math.abs(a),.72,1.18);
+    return surface(a,v*(.78+side*1.02),length,1,.77);
+  });
+  for(let i=0;i<26;i++){
+    const angle=(i+.5)/26*Math.PI*2-Math.PI,front=Math.abs(angle)<.9;
+    const len=length*(.91+.095*Math.sin(i*2.7));
+    patch(7,19,(u,v)=>{
+      const taper=Math.pow(1-Math.pow(v,5),.62);
+      const a=angle+(u-.5)*.43*taper+.28*(1-v)+.045*Math.sin(i*7)*v+.045*Math.cos(v*6+i);
+      const height=front?.935+.108*Math.sin(i*7.6):1.99+.1*Math.cos(5*i);
+      const t=.09+height*v-.09*v;
+      const curve=Math.sin(u*Math.PI);
+      const shine=.33*Math.exp(-Math.pow((t-.56-.014*Math.sin(i*7))/.055,2));
+      return surface(a,t,front?11:len,1.015+.04*curve+.018*v,.84+.24*curve+shine+.08*Math.sin(i*8));
+    });
+  }
+  const g=new T.BufferGeometry();g.setIndex(indices);
+  g.setAttribute('position',new T.Float32BufferAttribute(coords,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.computeVertexNormals();return g;
+}
+export function makeFace({item,head,skullMesh,mesh,geometry,shell}){
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=768;
+  const ctx=canvas.getContext('2d'),texture=new T.CanvasTexture(canvas);
+  texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
+  skullMesh.geometry=geometry('unwrapped'+item.sex,()=>unwrap(skullMesh.geometry));
+  const faceMat=shell.clone();faceMat.map=texture;skullMesh.material=faceMat;
+  const hairMat=new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.64});
+  faceMat.emissive.set(0x262222);faceMat.emissiveMap=texture;
+  const style=item.face.hair;
+  const hair=style==='none'?null:mesh(head,geometry('hair'+style,()=>hairGeometry(style)),hairMat);
+  let previous='';
+  return {
+    sync(motion){
+      const face=item.face;
+      faceMat.color.copy(shell.color);
+      hairMat.color.set(face.hairColor);
+      if(hair)hair.rotation.z=motion.sway||0;
+      const signature=JSON.stringify([face,motion.blink||0,motion.talk||0]);
+      if(previous!==signature){paint(ctx,face,motion);texture.needsUpdate=true;previous=signature;}
+    },
+    dispose(){texture.dispose();faceMat.dispose();hairMat.dispose();}
+  };
+}

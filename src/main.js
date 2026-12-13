@@ -1,3 +1,8 @@
+import {outfit,dimensions} from './wardrobe.js';
+import {expression} from './portrait.js';
+import {sets3D} from './interiors.js';
+import {setKey,seek,fps,record,focusPortrait,motionAt} from './studio.js';
+import {timeline,updateTime} from './ui.js';
 import {newDoll,preset,mirrorPose,handShape,curl,joints} from './rig.js';
 import {Viewport,defaultView,clamp} from './viewport.js';
 import {initialState,projectFile,loadAsset,saveJson,readProject,disposeAsset} from './files.js';
@@ -10,19 +15,121 @@ const ui={joint:'Relbow',side:'R',tab:'pose',tool:'select',hotspots:[],full:fals
 const undo=[],redo=[];
 const current=()=>selected(state);
 const nextId=()=>Math.max(0,...state.items.map(o=>o.id))+1;
+let playId=0,recording=null;
+function syncCast(st=state){
+  const motion=st.studio.enabled?motionAt(st.studio):{};
+  for(const o of st.items)if(o.type==='doll')vp.sync(o,motion);
+}
+function sample(frame){
+  seek(state,frame);
+  syncCast();draw();updateTime(state.studio);
+}
+function pause(redraw=true){
+  if(!ui.playing)return;
+  cancelAnimationFrame(playId);ui.playing=false;
+  if(redraw)refresh();
+}
+function play(){
+  if(ui.playing){pause();return;}
+  commit();
+  const s=state.studio,end=fps*s.seconds;
+  const startAt=s.frame>=end?0:s.frame;
+  const time=performance.now();
+  ui.playing=true;timeline(state,ui);
+  const tick=now=>{
+    const elapsed=startAt+Math.floor(Math.max(0,now-time)*fps/1000);
+    const frame=s.loop?elapsed%end:Math.min(elapsed,end);
+    if(frame!==s.frame)sample(frame);
+    if(elapsed>=end&&!s.loop){pause();return;}
+    playId=requestAnimationFrame(tick);
+  };
+  sample(startAt);playId=requestAnimationFrame(tick);
+}
+async function capture(){
+  pause();commit();
+  const original=structuredClone(state);
+  recording=new AbortController();
+  document.body.classList.add('recording');
+  try{
+    await record(vp,state,sample,n=>notice('録画中　'+n+' %　　Esc で中止',10000),recording.signal);
+    notice(recording.signal.aborted?'録画を中止しました':'WebM を保存しました');
+  }finally{
+    recording=null;document.body.classList.remove('recording');
+    state=original;rebuild();
+  }
+}
+function readyFace(item){
+  if(!item.face.enabled){item.face.enabled=true;vp.rebuild(state.items,assets);}
+}
+function changeSet(layout){
+  const present=state.items.find(o=>o.type==='set');
+  const obj={type:'set',id:present?.id??nextId(),layout,name:sets3D[layout],pos:[0,0,0],rot:[0,0,0],visible:true,size:1};
+  if(present)Object.assign(present,obj);else state.items.push(obj);
+  if(!current()){state.selected=obj.id;ui.tab='body';}
+  if(!state.studio.enabled&&!state.studio.keys.length&&
+    (JSON.stringify(state.view)===JSON.stringify(defaultView(current()?.pose))||state.items.length===1)){
+    Object.assign(state.view,{yaw:-14,pitch:6,span:230,fov:47,target:[0,85,0]});
+  }
+  closeDrawer();
+}
+function studioMode(){
+  const s=state.studio;s.enabled=!s.enabled;
+  if(!s.enabled){
+    ui.tab=current()?.angles?'pose':'body';
+    if(s.previousView&&JSON.stringify(state.view)===JSON.stringify(s.portraitView))state.view=s.previousView;
+    delete s.previousView;delete s.portraitView;
+    return;
+  }
+  const item=current()?.angles?current():state.items.find(o=>o.angles&&o.visible);
+  if(item){
+    state.selected=item.id;item.face.enabled=true;
+    ui.tab='face';ui.tool='select';setJoint('head');
+    if(!s.keys.length){
+      s.previousView=structuredClone(state.view);focusPortrait(vp,item,state.view);
+      s.portraitView=structuredClone(state.view);
+    }
+  }
+}
+function padInput(e){
+  const pad=e.currentTarget;
+  if(!pad.hasPointerCapture(e.pointerId))return;
+  const r=pad.getBoundingClientRect(),x=clamp((e.clientX-r.left)/r.width,0,1),y=clamp((e.clientY-r.top)/r.height,0,1);
+  const item=current();
+  pad.firstElementChild.style.left=(x*100)+'%';pad.firstElementChild.style.top=(y*100)+'%';
+  if(pad.dataset.pad==='head'){
+    item.angles.head[1]=Math.round(x*130-65);
+    item.angles.head[0]=Math.round(y*105-50);poseChanged();
+  }else{
+    item.face.gazeX=Math.round(x*200-100);item.face.gazeY=Math.round(100-y*200);
+  }
+  syncCast();render();
+}
+document.addEventListener('pointerdown',e=>{
+  if(recording)return;
+  if(ui.playing&&!e.target.closest('[data-do="play"]')){
+    pause(false);
+    if(!e.target.closest('#timeline'))timeline(state,ui);
+    else if($('timeline').querySelector('.play'))$('timeline').querySelector('.play').setAttribute('title','再生');
+  }
+  const pad=e.target.closest('.xy');if(!pad)return;
+  start();readyFace(current());pad.setPointerCapture(e.pointerId);pad.onpointermove=padInput;
+  pad.onpointerup=pad.onpointercancel=()=>{pad.onpointermove=null;commit();properties(state,ui);};
+  padInput({currentTarget:pad,pointerId:e.pointerId,clientX:e.clientX,clientY:e.clientY});
+},true);
+
 function notice(text,ms=3200){
   $('feedback').textContent=text;$('feedback').classList.add('show');clearTimeout(noticeTimer);
   noticeTimer=setTimeout(()=>$('feedback').classList.remove('show'),ms);
 }
 function draw(){
   cancelAnimationFrame(renderId);renderId=0;
-  vp.resize(Math.max(1,$('stage').clientWidth),Math.max(1,$('stage').clientHeight));
+  vp.resize(Math.max(1,$('viewport').clientWidth),Math.max(1,$('viewport').clientHeight));
   vp.render(state);overlay(vp,state,ui);
 }
 function render(){if(!renderId)renderId=requestAnimationFrame(draw);}
 function refresh(reset=false){
   header(state);historyButtons(undo.length,redo.length);scene(state,thumbs);
-  properties(state,ui,reset);tools(state,ui);footer(state);draw();
+  properties(state,ui,reset);tools(state,ui);footer(state);timeline(state,ui);syncCast();draw();
 }
 function rebuild(reset=false){vp.rebuild(state.items,assets);refresh(reset);}
 function start(){clearTimeout(wheelTimer);before??=JSON.stringify(state);}
@@ -63,6 +170,8 @@ function changeSlider(key,value){
   switch(type){
     case 'size':item.size=value/100;break;
     case 'pos':item.pos[index]=value;break;
+    case 'anglesHead':item.angles.head[index]=value;poseChanged();break;
+    case 'face':readyFace(item);item.face[index]=value;break;
     case 'angles':item.angles[ui.joint][index]=value;poseChanged();break;
     case 'rotation':(item.angles?.root||item.rot)[index]=value;break;
     case 'shape':item.shape[index]=value/100;vp.rebuild(state.items,assets);break;
@@ -70,11 +179,18 @@ function changeSlider(key,value){
     case 'view':state.view[index]=value;break;
     case 'light':state.light=value;break;
   }
-  if(item&&type!=='shape')vp.sync(item);
+  if(item&&type!=='shape')vp.sync(item,state.studio.enabled?motionAt(state.studio):{});
   render();
 }
 document.addEventListener('input',e=>{
   const el=e.target;
+  if(el.id==='scrub'){sample(+el.value);return;}
+  if(el.dataset.color){
+    start();const item=current(),k=el.dataset.color;
+    if(k==='hairColor'||k==='iris'){readyFace(item);item.face[k]=el.value;}
+    else item.outfit[k]=el.value;
+    syncCast();render();return;
+  }
   if(el.id==='color'){
     start();current().color=el.value;vp.sync(current());render();
   }else if(el.dataset.key&&el.value!==''){
@@ -89,7 +205,17 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const el=e.target;
-  if(el.dataset.key||el.id==='color'){
+  if(el.id==='scrub'){sample(+el.value);refresh();return;}
+  if(el.id==='duration'){
+    const min=Math.max(1,Math.ceil((state.studio.keys.at(-1)?.at||0)/fps));
+    if(+el.value<min)notice('最後のキーより短くできません。');
+    edit(()=>{const s=state.studio;s.seconds=clamp(Math.round(+el.value),min,60);s.frame=Math.min(s.frame,s.seconds*fps);});return;
+  }
+  if(['top','bottom','hair'].includes(el.id)){
+    edit(()=>{if(el.id==='hair'){current().face.hair=el.value;current().face.enabled=true;}else current().outfit[el.id]=el.value;});
+    return;
+  }
+  if(el.dataset.key||el.id==='color'||el.dataset.color){
     commit();properties(state,ui);
   }else if(el.id==='joint'){
     setJoint(el.value);properties(state,ui);render();
@@ -99,6 +225,11 @@ document.addEventListener('change',e=>{
 });
 async function action(key){
   const [cmd,arg]=key.split(':'),item=current(),view=state.view;
+  if(recording)return;
+  if(cmd==='play')return play();
+  pause(false);
+  if(cmd==='record')return capture();
+  if(cmd==='begin'||cmd==='seek'){sample(+(arg||0));refresh();return;}
   if(cmd==='cancel'){$('modal').close('cancel');return;}
   if(cmd==='left'||cmd==='right'){
     const was=$(cmd).classList.contains('show');closeDrawer();if(!was)$(cmd).classList.add('show');return;
@@ -143,7 +274,19 @@ async function action(key){
   }
   edit(()=>{
     switch(cmd){
+      case 'studio':studioMode();break;
+      case 'key':setKey(state);break;
+      case 'unkey':state.studio.keys=state.studio.keys.filter(k=>k.at!==state.studio.frame);break;
+      case 'set':changeSet(arg);break;
+      case 'sex':case 'build':
+        item[cmd]=arg;item.shape=dimensions(item.sex,item.build);break;
+      case 'wear':item.outfit=outfit(arg);break;
+      case 'portrait':focusPortrait(vp,item,view);break;
+      case 'expression':item.face.enabled=true;Object.assign(item.face,expression(arg));break;
       case 'toggle':
+        if(arg==='shoes'){item.outfit.shoes=!item.outfit.shoes;break;}
+        if(arg==='face'){item.face.enabled=!item.face.enabled;break;}
+        if(['smooth','blink','breath','talk','loop'].includes(arg)){state.studio[arg]=!state.studio[arg];break;}
         state[arg]=!state[arg];
         if(arg==='limit'&&state.limit){
           for(const obj of state.items)if(obj.angles)for(const [id,angles] of Object.entries(obj.angles))
@@ -155,21 +298,23 @@ async function action(key){
       }
       case 'add':case 'duplicate':{
         const id=nextId(),obj=cmd==='add'?newDoll(id,'stand'):structuredClone(item);
+        if(state.studio.enabled&&obj.face)obj.face.enabled=true;
         if(cmd==='duplicate'){obj.id=id;obj.name+=' のコピー';obj.visible=true;obj.pos[0]+=75;}
         else obj.pos[0]=state.items.filter(o=>o.type==='doll').length*78;
         state.items.push(obj);state.selected=id;ui.tab=obj.angles?'pose':'body';ui.tool='select';closeDrawer();break;
       }
       case 'remove':
+        for(const key of state.studio.keys)key.actors=key.actors.filter(o=>o.id!==item.id);
         state.items=state.items.filter(o=>o!==item);state.selected=state.items[0]?.id??null;
         ui.tab=current()?.angles?'pose':'body';break;
       case 'preset':case 'neutral':
         // Only reframe a pristine, single-figure composition. A manually
         // composed camera must remain stable when auditioning other poses.
-        if(state.items.length===1&&JSON.stringify(view)===JSON.stringify(defaultView(item.pose)))state.view=defaultView(arg||'stand');
+        if(!state.studio.enabled&&state.items.length===1&&JSON.stringify(view)===JSON.stringify(defaultView(item.pose)))state.view=defaultView(arg||'stand');
         item.pose=arg||'stand';item.angles=preset(item.pose);item.visible=true;
         ui.tool='select';ui.tab='pose';closeDrawer();break;
       case 'resetJoint':item.angles[ui.joint]=[0,0,0];poseChanged();break;
-      case 'resetShape':item.shape=newDoll(0).shape;break;
+      case 'resetShape':item.shape=dimensions(item.sex,item.build);break;
       case 'resetPos':item.pos=[0,0,0];item.size=1;break;
       case 'resetRot':if(item.angles)item.angles.root=[0,0,0];else item.rot=[0,0,0];break;
       case 'mirror':
@@ -178,14 +323,17 @@ async function action(key){
         handShape(item.angles,ui.side,arg);setJoint(ui.side+'hand');poseChanged();break;
       case 'projection':view.ortho=arg==='o';break;
       case 'view':{
-        if(arg==='home')state.view={...defaultView(item?.pose),frame:view.frame};
+        if(arg==='home'){
+          state.view={...defaultView(item?.pose),frame:view.frame};
+          if(state.items.some(o=>o.type==='set'&&o.visible))Object.assign(state.view,{yaw:-14,pitch:6,span:230,fov:47,target:[0,85,0]});
+        }
         else Object.assign(view,{yaw:{front:0,side:-90,back:180,top:0}[arg],pitch:arg==='top'?89.9:0,roll:0});
         break;
       }
       case 'fit':fit(vp,view,item);break;
       case 'zoom':view.span=arg==='reset'?209:clamp(view.span*(arg==='in'?.8:1.25),8,1500);break;
     }
-  },['add','duplicate','remove'].includes(cmd));
+  },['add','duplicate','remove','studio'].includes(cmd));
 }
 function error(e){console.error(e);notice(e.message||'処理に失敗しました。',6500);}
 document.addEventListener('click',e=>{
@@ -193,7 +341,12 @@ document.addEventListener('click',e=>{
   e.preventDefault();action(btn.dataset.do).catch(error);
 });
 document.addEventListener('keydown',e=>{
+  if(recording){if(e.key==='Escape')recording.abort();e.preventDefault();return;}
   if($('modal').open||e.target.matches('input,select,textarea'))return;
+  if(state.studio.enabled&&e.code==='Space'){e.preventDefault();if(!e.repeat)play();return;}
+  if(state.studio.enabled&&['ArrowRight','ArrowLeft'].includes(e.key)){
+    pause(false);e.preventDefault();sample(state.studio.frame+(e.key==='ArrowRight'?1:-1));refresh();return;
+  }
   const key=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey;
   const a=ctrl?{z:e.shiftKey?'redo':'undo',y:'redo',s:'save',o:'open',e:'export'}[key]:
     {v:'tool:select',g:'tool:move',r:'tool:rotate',h:'tool:pan',j:'toggle:points',f:'fit',tab:'full','?':'help',escape:ui.full?'full':'tool:select'}[key];
@@ -213,8 +366,8 @@ async function openProject(file){
   notice('プロジェクトを開いています…',60000);
   const loaded=await readProject(file);
   for(const asset of assets.values())disposeAsset(asset);
-  assets=loaded.assets;state=loaded.state;undo.length=redo.length=0;before=null;
-  ui.tab=current()?.angles?'pose':'body';ui.tool='select';setJoint('Relbow');
+  pause(false);assets=loaded.assets;state=loaded.state;undo.length=redo.length=0;before=null;
+  ui.tab=current()?.angles?(state.studio.enabled?'face':'pose'):'body';ui.tool='select';setJoint('Relbow');
   closeDrawer();rebuild(true);notice('プロジェクトを開きました');
 }
 for(const id of ['open','import'])$(id).onchange=e=>{
@@ -224,7 +377,7 @@ for(const id of ['open','import'])$(id).onchange=e=>{
 document.ondragover=e=>{e.preventDefault();$('stage').classList.add('drop');};
 document.ondragleave=e=>{if(!e.relatedTarget)$('stage').classList.remove('drop');};
 document.ondrop=e=>{
-  e.preventDefault();$('stage').classList.remove('drop');
+  e.preventDefault();$('stage').classList.remove('drop');if(recording)return;pause(false);
   const files=[...e.dataTransfer.files];
   if(files.length)(files.length===1&&/\.json$/i.test(files[0].name)?openProject(files[0]):importBackground(files)).catch(error);
 };
