@@ -1,0 +1,142 @@
+import {poses,joints,sides,fingers,handStyles} from './rig.js';
+import {button as b,icon as i,escapeText as esc} from './icons.js';
+export const $=id=>document.getElementById(id);
+export const selected=state=>state.items.find(t=>t.id===state.selected);
+const opt=(a,current)=>a.map(([key,label])=>`<option value="${key}" ${key===current?'selected':''}>${label}</option>`).join('');
+const select=(id,body,title)=>`<label class="select" title="${title}"><select aria-label="${title}" id="${id}">${body}</select>${i('ChevronDown',15)}</label>`;
+const sep='<span class="sep"></span>';
+const active=flag=>flag?' active':'';
+const segment=(list,value,action)=>`<div class="segment">${list.map(([k,label])=>b(action+':'+k,null,label,active(k===value),label)).join('')}</div>`;
+const head=(title,after='')=>`<h2>${title}<span class="grow"></span>${after}</h2>`;
+const toggle=(key,title,flag)=>`<button class="toggle" role="switch" aria-checked="${!!flag}" data-do="toggle:${key}">${title}<span></span></button>`;
+export function header(state){
+  $('bar').innerHTML=`<div class="brand"><svg width="31" height="34" viewBox="0 0 32 34" fill="currentColor"><path d="M16 0 31 8 16 16 1 8Z M1 11 14.5 18.2V34L1 26.5Z M31 11v15.5L17.5 34V18.2l5.1-2.7v10.2l3.6-2V13.6Z"/></svg><strong>D3</strong><span>Pose Studio</span></div>
+    <div class="actions">${b('left','PanelLeft','シーンを表示','compact')}${b('undo','Undo2','元に戻す (Ctrl+Z)')}${b('redo','Redo2','やり直す (Ctrl+Y)')}</div>
+    <button class="project" data-do="rename" title="プロジェクト名を変更"><span>${esc(state.name)}</span>${i('Pencil',14)}</button>
+    <div class="actions">${b('help','CircleHelp','操作ガイド (?)')}${sep}${b('open','FolderOpen','プロジェクトを開く (Ctrl+O)','','<span>開く</span>')}${b('save','Save','プロジェクトを保存 (Ctrl+S)','','<span>保存</span>')}${b('export','Download','書き出し (Ctrl+E)','primary','<span>書き出し</span>')}${b('right','PanelRight','調整パネルを表示','compact')}</div>`;
+}
+export function historyButtons(undo,redo){
+  for(const [k,count] of Object.entries({undo,redo}))document.querySelector('[data-do="'+k+'"]').disabled=!count;
+}
+export function scene(state,thumbs){
+  const item=selected(state);
+  $('scene').innerHTML=head('シーン',b('add','Plus','素体を追加','mini'))+
+    `<div class="layers">${state.items.map(obj=>`<div class="layer ${active(obj===item)} ${!obj.visible?'hidden-layer':''}">
+      <button data-do="select:${obj.id}" title="${esc(obj.name)}">${i(obj.type==='doll'?'PersonStanding':'Box',19)}<span>${esc(obj.name)}</span></button>
+      ${b('visible:'+obj.id,obj.visible?'Eye':'EyeOff',obj.visible?'非表示':'表示','mini')}</div>`).join('')}</div>
+      <button class="load" title="GLB・glTF・OBJ と関連ファイルを一緒に選択" data-do="import">${i('FileBox')}背景を読み込む</button>`;
+  const scroll=$('presets').scrollTop;
+  $('presets').innerHTML=head('ポーズプリセット')+
+    `<div class="tiles">${poses.map(([key,title])=>`<button class="tile${active(item?.pose===key)}" data-do="preset:${key}" title="${title}のポーズを適用" ${item?.type!=='doll'?'disabled':''}><img draggable="false" alt="" src="${thumbs[key]}"/><span>${title}</span></button>`).join('')}</div>`;
+  $('presets').scrollTop=scroll;
+}
+export function tools(state,ui){
+  $('stage-tools').innerHTML=`<div class="projection">${select('projection',opt([['perspective','透視投影'],['ortho','平行投影']],state.view.ortho?'ortho':'perspective'),'投影方法')}</div>
+    <div class="toolrow float">
+      ${[['select','MousePointer2','選択・ポーズ (V)'],['move','Move','全体を移動 (G)'],['rotate','Rotate3d','関節を回転 (R)'],['pan','Hand','平行移動 (H)']].map(([id,img,label])=>b('tool:'+id,img,label,active(ui.tool===id))).join('')}
+      ${sep}${b('toggle:points','Bone','関節を表示 (J)',active(state.points))}${b('toggle:grid','Grid3x3','グリッドを表示',active(state.grid))}
+    </div>
+    <div class="views float">${[['front','正面'],['side','側面'],['back','背面'],['top','上面']].map(([k,t])=>b('view:'+k,null,t,'',t)).join('')}${sep}${b('view:home','RotateCcw','初期視点に戻す')}</div>
+    <div class="zoom float">${b('zoom:out','Minus','縮小')}<button class="zoomval" title="倍率をリセット" data-do="zoom:reset"></button>${b('zoom:in','Plus','拡大')}${sep}${b('fit','Focus','選択物を画面に収める (F)')}</div>
+    <div class="screen">${b('full',ui.full?'Minimize':'Maximize','パネル表示を切り替え (Tab)')}</div>`;
+}
+export function footer(state){
+  $('footer').innerHTML=`<div>${i('MousePointerClick',14)}部位を選択</div><div>${i('Mouse',14)}空白ドラッグで回転</div><div>右ドラッグで移動</div><div>ホイールでズーム</div><span class="grow"></span><div class="status"><em></em>${state.items.filter(t=>t.type==='doll').length} 体　/　${Object.keys(joints).length} 関節</div>${b('help','CircleHelp','操作ガイド','mini')}`;
+}
+export function round(v){return Math.round(v*10)/10;}
+export function slider(key,label,v,min,max,unit='°',step=1){
+  const p=100*(v-min)/(max-min||1);
+  return `<label class="slider ${label.length===1?'axis '+label:''}">
+    <span>${label}</span><input aria-label="${label}" type="range" min="${min}" max="${max}" step="${step}" data-key="${key}" value="${v}" style="--pct:${p}%" ${min===max?'disabled':''}>
+    <span class="number"><input aria-label="${label}の数値" type="number" min="${min}" max="${max}" step="any" data-key="${key}" value="${round(v)}" ${min===max?'disabled':''}><small>${unit}</small></span></label>`;
+}
+function xyz(type,data,limits,unit='°'){
+  return data.map((v,idx)=>slider(type+'.'+idx,'XYZ'[idx],v,...limits[idx],unit)).join('');
+}
+const unrestricted=Array(3).fill([-180,180]);
+function transform(item){
+  const isDoll=item.type==='doll';
+  return `<section>${head('位置',b('resetPos','RotateCcw','位置をリセット','mini'))}
+    ${xyz('pos',item.pos,Array(3).fill([-1000,1000]),'cm')}
+    ${slider('size','倍率',item.size*100,1,1000,'%',.5)}</section>
+    <section>${head('全体の回転',b('resetRot','RotateCcw','全体の回転をリセット','mini'))}
+    ${xyz('rotation',isDoll?item.angles.root:item.rot,unrestricted)}</section>`;
+}
+function posePanel(state,ui,obj){
+  const j=ui.joint;
+  const groups=[...new Set(Object.values(joints).map(o=>o.group))];
+  const jointOptions=groups.map(g=>`<optgroup label="${g}">${opt(Object.entries(joints).filter(([,v])=>v.group===g).map(([id,v])=>[id,v.name]),j)}</optgroup>`).join('');
+  const limits=state.limit?joints[j].limits:unrestricted;
+  const side=ui.side;
+  return `<section class="joint">
+      ${head('関節の回転',b('resetJoint','RotateCcw','選択関節をリセット','mini'))}
+      <div class="jointbar">${select('joint',jointOptions,'関節を選択')}${b('mirror','FlipHorizontal2','ポーズ全体を左右反転','raised')}</div>
+      ${xyz('angles',obj.angles[j],limits)}
+      ${toggle('limit','可動域制限',state.limit)}
+    </section>
+    <section>
+      ${head('手の形',segment(sides.map(s=>[s,s==='R'?'右手':'左手']),side,'hand'))}
+      <div class="handstyles">${Object.keys(handStyles).slice(0,4).map(k=>b('grip:'+k,null,k,'raised',k)).join('')}</div>
+      ${fingers.map((title,idx)=>slider('curl.'+idx,title,Math.min(100,Math.max(0,(Math.abs(obj.angles[side+idx+0][2])-(idx?0:10))/(idx?78:69)*100)),0,100,'%')).join('')}
+    </section>
+    <section>
+      ${head('ポーズ操作')}
+      <div class="duo">${b('mirror','FlipHorizontal2','左右反転','raised','左右反転')}${b('neutral','RotateCcw','直立に戻す','raised','直立に戻す')}</div>
+    </section>`;
+}
+const shapes={head:'頭の大きさ',shoulders:'肩幅',pelvis:'腰幅',arms:'腕の長さ',legs:'脚の長さ',build:'太さ'};
+function bodyPanel(obj){
+  return `<section>${head('プロポーション',b('resetShape','RotateCcw','体型をリセット','mini'))}
+    ${Object.entries(shapes).map(([key,label])=>slider('shape.'+key,label,obj.shape[key]*100,75,130,'%')).join('')}
+    <label class="color">素体の色<input type="color" id="color" value="${obj.color}"></label></section>`+transform(obj);
+}
+export const frameOptions=[['free','画面全体'],['1:1','正方形　1:1'],['4:3','横長　4:3'],['16:9','横長　16:9'],['128:91','横長　128:91'],['3:4','縦長　3:4'],['9:16','縦長　9:16'],['91:128','縦長　91:128']];
+function cameraPanel(state){
+  const v=state.view;
+  return `<section>${head('カメラ',b('view:home','RotateCcw','初期視点に戻す','mini'))}
+    ${segment([['p','透視投影'],['o','平行投影']],v.ortho?'o':'p','projection')}
+    ${v.ortho?'':slider('view.fov','画角',v.fov,10,110)}
+    ${slider('view.yaw','水平角',v.yaw,-180,180)}
+    ${slider('view.pitch','仰俯角',v.pitch,-89.9,89.9)}
+    ${slider('view.roll','傾き',v.roll,-180,180)}
+    ${slider('view.span','表示範囲',v.span,8,1500,'cm')}
+    </section><section>${head('コマの構図')}
+    ${select('frame',opt(frameOptions,v.frame),'画像の縦横比')}
+    ${toggle('thirds','三分割線',state.thirds)}
+    ${toggle('grid','床グリッド',state.grid)}
+    </section><section>${head('照明')}
+    ${slider('light','光の向き',state.light,-180,180)}
+    ${toggle('shadow','接地影',state.shadow)}
+    </section>`;
+}
+export function properties(state,ui,reset=false){
+  const obj=selected(state),doll=obj?.type==='doll';
+  const options=doll?[['pose','PersonStanding','ポーズ'],['body','Settings2','体型・配置']]:obj?[['body','Box','背景の配置']]:[];
+  options.push(['camera','Camera','カメラ']);
+  if(!options.some(([k])=>k===ui.tab))ui.tab=options[0][0];
+  $('tabs').innerHTML=options.map(([k,img,t])=>b('tab:'+k,img,t,active(ui.tab===k),t)).join('');
+  const p=$('properties'),scroll=reset?0:p.scrollTop;
+  const controls=ui.tab==='camera'?cameraPanel(state):ui.tab==='pose'?posePanel(state,ui,obj):doll?bodyPanel(obj):transform(obj);
+  p.innerHTML=controls+(obj&&ui.tab!=='camera'?`<section class="object">${head(esc(obj.name),b('label','Pencil','名前を変更','mini')+b('duplicate','Copy','複製','mini')+b('remove','Trash2','削除','mini'))}</section>`:'');
+  p.scrollTop=scroll;
+}
+export function dialog(title,content,submit='閉じる'){
+  const el=$('modal');
+  el.innerHTML=`<form method="dialog"><h1>${title}<span class="grow"></span>${b('cancel','X','閉じる','mini')}</h1>${content}
+    <div class="end"><button class="primary" value="ok">${submit}</button></div></form>`;
+  el.returnValue='';el.showModal();
+  return new Promise(done=>el.onclose=()=>done(el.returnValue==='ok'));
+}
+export const help=`<div class="help">
+<h3>素体を動かす</h3>
+<p>部位をクリックし、右のスライダーまたは数値で角度を調整します。選択ツールで手首・手のひら・足首をドラッグすると、ひじ・ひざも連動します。ほかの部位はドラッグで回転します。Shift を押しながら左右に動かすとひねれます。</p>
+<p>回転ツールでは手首や足首も単独で回転します。指は拡大してクリックするか、関節名の一覧から各節を選べます。関節をダブルクリックすると、その部分に寄ります。</p>
+<h3>背景と構図</h3><p>背景は GLB、glTF、OBJ を読み込めます。外部の画像や BIN、MTL がある場合は一緒に選択してください。</p>
+<p>空白をドラッグして周回、右ドラッグで平行移動、ホイールで拡大縮小します。指2本で移動とズームもできます。背景はシーンから選び、移動ツールか配置パネルで調整します。</p>
+<p>「カメラ」で画角、傾き、コマの比率を設定できます。「保存」は背景を含む編集用JSON、「書き出し」はコマ内のPNGまたは関節座標です。</p>
+<h3>キーボード</h3>
+<p>V 選択　G 移動　R 回転　H 平行移動　J 関節表示　F 全体を収める　Tab パネル切替　Ctrl+Z 元に戻す　Ctrl+Y やり直す</p>
+</div>`;
+export const exportOptions=`<label class="field">出力形式${select('format',opt([['scene','PNG　素体と背景'],['transparent','透過 PNG　素体のみ'],['ink','透過 PNG　素体と背景の輪郭線'],['skeleton','PNG　ポーズ骨格（黒背景）'],['json','JSON　2D・3D 関節座標']],'scene'),'出力形式')}</label>
+<label class="field">長辺のサイズ${select('resolution',opt([1024,1536,2048,3072,4096].map(n=>[n,n+' px']),2048),'長辺のピクセル数')}</label>
+<p>カメラのコマ枠に合わせます。操作用の印や床グリッドは入りません。骨格画像・座標には画面に表示中の素体が入ります。</p>`;
