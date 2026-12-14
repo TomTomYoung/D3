@@ -1,3 +1,4 @@
+import {frameMetrics} from './framing.js';
 import * as T from 'three';
 
 import {faceLayout} from './features.js';
@@ -199,11 +200,8 @@ export function focusFace(head,view,angle,aspect=1){
   const deg=T.MathUtils.radToDeg;
   const target=head.localToWorld(new T.Vector3(0,8.2,1.25));
   const scale=head.getWorldScale(new T.Vector3()).y;
-  const [w,h]=view.frame.split(':').map(Number);
-  // Both the frame crop and the portrait-viewport correction in setCamera
-  // change the usable area. Fit a full profile even in 9:16 and 16:9 panels.
-  const ratio=w/h||aspect;
-  const span=Math.max(35.5,30/ratio)*scale*Math.max(1,ratio/aspect)*Math.min(1,aspect/.83);
+  const {ratio,heightPerSpan}=frameMetrics(view,aspect);
+  const span=Math.max(35.5,30/ratio)*scale/heightPerSpan;
   Object.assign(view,{target:target.toArray(),yaw:deg(yaw),
     pitch:T.MathUtils.clamp(deg(Math.asin(T.MathUtils.clamp(dir.y,-1,1))),-89.9,89.9),
     roll:deg(Math.atan2(-up.dot(right),up.dot(top))),span,ortho:true});

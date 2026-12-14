@@ -1,3 +1,5 @@
+import {reachState} from './cameraStudy.js';
+import {frameMetrics} from './framing.js';
 import {focusFace} from './sculpt.js';
 import {noseDefaults,applyFacePreset,featureDefaults} from './features.js';
 import {frameHand,handDefaults} from './hands.js';
@@ -14,8 +16,10 @@ import {$,selected,tools,header,historyButtons,footer,properties,scene,round,dia
 import {overlay,interact,fit} from './interact.js';
 import {output} from './export.js';
 
-let state=initialState(),assets=new Map(),vp,thumbs={},before,noticeTimer,wheelTimer,renderId;
-const ui={joint:'Relbow',side:'R',digit:1,tab:'pose',tool:'select',hotspots:[],full:false};
+const query=new URLSearchParams(location.search);
+const study=query.get('example')==='reach';
+let state=study?reachState(Object.fromEntries(query)):initialState(),assets=new Map(),vp,thumbs={},before,noticeTimer,wheelTimer,renderId;
+const ui={joint:'Relbow',side:'R',digit:1,tab:study?'camera':'pose',tool:'select',hotspots:[],full:false};
 const undo=[],redo=[];
 const current=()=>selected(state);
 const nextId=()=>Math.max(0,...state.items.map(o=>o.id))+1;
@@ -130,6 +134,11 @@ function draw(){
   cancelAnimationFrame(renderId);renderId=0;
   vp.resize(Math.max(1,$('viewport').clientWidth),Math.max(1,$('viewport').clientHeight));
   vp.render(state);overlay(vp,state,ui);
+  const readout=$('camera-size');
+  if(readout){
+    const m=frameMetrics(state.view,vp.w/vp.h);
+    readout.textContent='写る高さ '+round(m.height)+' cm'+(state.view.ortho?'':'　距離 '+round(m.distance)+' cm');
+  }
 }
 function render(){if(!renderId)renderId=requestAnimationFrame(draw);}
 function layers(){
@@ -254,7 +263,7 @@ document.addEventListener('change',e=>{
     return;
   }
   if(el.dataset.key||el.id==='color'||el.dataset.color){
-    commit();properties(state,ui);
+    commit();properties(state,ui);render();
   }else if(el.id==='joint'){
     setJoint(el.value);properties(state,ui);render();
   }else if(el.id==='projection'||el.id==='frame'){
@@ -388,6 +397,7 @@ async function action(key){
       case 'portrait':focusPortrait(vp,item,view);break;
       case 'expression':item.face.enabled=true;Object.assign(item.face,expression(arg));break;
       case 'toggle':
+        if(arg==='lockFrame'){view.lockFrame=!view.lockFrame;break;}
         if(arg==='solo'){
           if(view.hand)delete view.hand;
           else {
@@ -436,7 +446,7 @@ async function action(key){
           obj.name='アニメ '+n;
           obj.angles.Larm=[5,8,22];obj.angles.Lelbow=[-20,-20,0];
           obj.pos[0]=Math.max(0,...others.map(o=>o.pos[0]))+(others.length?202:0);
-          Object.assign(view,defaultView('wave'),{target:[obj.pos[0],90,0],yaw:-11,pitch:3,span:235,frame:view.frame});
+          Object.assign(view,defaultView('wave'),{target:[obj.pos[0],90,0],yaw:-11,pitch:3,span:235,frame:view.frame,lockFrame:view.lockFrame});
           ui.tab='body';setJoint('head');
         }
         state.items.push(obj);state.selected=id;ui.tool='select';ui.returnView=null;closeDrawer();break;
@@ -447,7 +457,7 @@ async function action(key){
         if(cmd==='duplicate'){obj.id=id;obj.name+=' のコピー';obj.visible=true;obj.pos[0]+=obj.handOnly?15:75;if(obj.handOnly){view.target[0]+=7.5;view.span=Math.max(view.span,42);}}
         else {
           obj.pos[0]=state.items.filter(o=>o.type==='doll').length*78;
-          if(item?.handOnly||view.span<70)Object.assign(view,defaultView('stand'),{target:[obj.pos[0],88,0],frame:view.frame});
+          if(item?.handOnly||view.span<70)Object.assign(view,defaultView('stand'),{target:[obj.pos[0],88,0],frame:view.frame,lockFrame:view.lockFrame});
         }
         state.items.push(obj);state.selected=id;ui.tab=obj.angles?'pose':'body';ui.tool='select';closeDrawer();break;
       }
@@ -470,12 +480,13 @@ async function action(key){
         item.angles=mirrorPose(item.angles);setJoint(ui.joint.replace(/^[RL]/,s=>s==='R'?'L':'R'));poseChanged();break;
       case 'grip':
         handShape(item.angles,ui.side,arg);setJoint(ui.side+'hand');poseChanged();if(item.handOnly)closeDrawer();break;
+      case 'lens':view.ortho=false;view.fov=Number(arg);break;
       case 'projection':view.ortho=arg==='o';break;
       case 'view':{
         if(arg==='home'&&(item?.handOnly||view.hand)){ui.frameRequest='back';break;}
         if(arg==='home'){
-          state.view={...defaultView(item?.pose),frame:view.frame};
-          if(item?.angles)view.target=view.target.map((q,i)=>q+item.pos[i]);
+          state.view={...defaultView(item?.pose),frame:view.frame,lockFrame:view.lockFrame};
+          if(item?.angles)state.view.target=state.view.target.map((q,i)=>q+item.pos[i]);
           if(state.items.some(o=>o.type==='set'&&o.visible))Object.assign(state.view,{yaw:-14,pitch:6,span:230,fov:47,target:[0,85,0]});
         }
         else Object.assign(view,{yaw:{front:0,side:-90,back:180,top:0}[arg],pitch:arg==='top'?89.9:0,roll:0});

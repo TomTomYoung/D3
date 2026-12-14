@@ -1,3 +1,5 @@
+import {frameMetrics} from './framing.js';
+export {cropRect} from './framing.js';
 import {interior} from './interiors.js';
 import * as T from 'three';
 import {DEG,createRig,newDoll,poses,joints,handStyles,handShape} from './rig.js';
@@ -8,12 +10,11 @@ export const world=node=>node.getWorldPosition(vec());
 export const defaultView=(pose='run')=>{
   const [height,span]={run:[74,209],walk:[85,231],jump:[100,258],wave:[98,251],
     sit:[69,194],low:[50,160],think:[88,238],stand:[88,238]}[pose]||[85,238];
-  return {target:[0,height,0],yaw:-49,pitch:7,roll:0,span,fov:34,ortho:false,frame:'free'};
+  return {target:[0,height,0],yaw:-49,pitch:7,roll:0,span,fov:34,ortho:false,frame:'free',lockFrame:true};
 };
 export function setCamera(camera,view,aspect){
-  const size=view.span/Math.min(1,aspect/.83);
-  const dist=size/(2*Math.tan(view.fov*DEG/2));
-  if(camera.isPerspectiveCamera){camera.aspect=aspect;camera.fov=view.fov;}
+  const {viewportHeight:size,viewportFov,distance:dist}=frameMetrics(view,aspect);
+  if(camera.isPerspectiveCamera){camera.aspect=aspect;camera.fov=viewportFov;}
   else{
     camera.top=size/2;camera.bottom=-size/2;
     camera.right=size*aspect/2;camera.left=-camera.right;
@@ -23,12 +24,6 @@ export function setCamera(camera,view,aspect){
   camera.position.setFromSphericalCoords(dist,DEG*(90-view.pitch),DEG*view.yaw).add(vec().fromArray(view.target));
   camera.lookAt(...view.target);camera.rotateZ(view.roll*DEG);
   camera.updateMatrixWorld(true);
-}
-export function cropRect(w,h,ratio){
-  const [a,b]=ratio.split(':').map(Number);
-  const r=a/b||w/h;
-  const width=Math.min(w,h*r),height=Math.min(h,w/r);
-  return {x:(w-width)/2,y:(h-height)/2,w:width,h:height};
 }
 function gridMaterial(){
   return new T.ShaderMaterial({

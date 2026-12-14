@@ -254,3 +254,6 @@ body.recording #feedback{display:block;color:white}
 .feature-picker button.mini{margin-left:3px}
 .features .toggle{margin:3px 0 5px}
 .features .slider>span:first-child{min-width:74px}
+#camera-size{display:block;color:#ffbc91;font-size:12px;line-height:1.6;font-variant-numeric:tabular-nums;margin:10px 0}
+body.camera-preview{display:block;background:#edf3ef}
+body.camera-preview #viewport{display:block;width:100%;height:100%;background:transparent}

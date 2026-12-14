@@ -105,6 +105,28 @@ try{
   console.log('OK: cropped PNGs, transparency, skeleton, hidden layer exclusion');
   await page.setViewportSize({width:390,height:844});await click('left');await click('select:1');await click('right');
   await page.waitForSelector('#right.show');await click('tab:camera');
+  await page.setViewportSize({width:1280,height:768});
+  await page.goto(pathToFileURL(resolve('index.html')).href+'?example=reach&fov=90');
+  await page.waitForSelector('#camera-size');
+  const metrics=()=>page.locator('#camera-size').innerText();
+  assert.match(await metrics(),/高さ 200 cm.*距離 100 cm/);
+  assert.equal(await page.inputValue('#frame'),'4:3');
+  const shot=await json(await exportFile('json'));
+  const points3D=shot.figures[0].points;
+  assert.ok(Math.abs(points3D.R20.xyz[2]-points3D.Reye.xyz[2]-50)<.01);
+  await click('lens:30');assert.match(await metrics(),/距離 373.2 cm/);
+  await click('undo');assert.match(await metrics(),/距離 100 cm/);
+  await page.setViewportSize({width:390,height:844});
+  await click('right');await page.waitForSelector('#right.show');
+  await click('toggle:lockFrame');
+  assert.doesNotMatch(await metrics(),/高さ 200 cm/);
+  await click('toggle:lockFrame');
+  assert.match(await metrics(),/高さ 200 cm.*距離 100 cm/);
+  await click('right');
+  const phone=await json(await exportFile('json'));
+  assert.deepEqual(phone.figures,shot.figures);
+  assert.deepEqual(phone.camera.position,shot.camera.position);
+  console.log('OK: open study, lens presets, undo, panel lock and identical desktop/mobile keypoint exports');
   assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
   console.log('OK: narrow-screen panels, zero network requests and page errors');
 }finally{
