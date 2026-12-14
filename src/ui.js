@@ -227,6 +227,7 @@ function cameraPanel(state){
   const v=state.view;
   return `<section>${head('カメラ',b('view:home','RotateCcw','初期視点に戻す','mini'))}
     ${segment([['p','透視投影'],['o','平行投影']],v.ortho?'o':'p','projection')}
+    ${segment([['30','30°'],['60','60°'],['90','90°']],v.ortho?'':String(v.fov),'lens')}
     ${v.ortho?'':slider('view.fov','画角',v.fov,10,110)}
     ${slider('view.yaw','水平角',v.yaw,-180,180)}
     ${slider('view.pitch','仰俯角',v.pitch,-89.9,89.9)}
@@ -234,6 +235,8 @@ function cameraPanel(state){
     ${slider('view.span','表示範囲',v.span,8,1500,'cm')}
     </section><section>${head('コマの構図')}
     ${select('frame',opt(frameOptions,v.frame),'画像の縦横比')}
+    ${v.frame==='free'?'':toggle('lockFrame','コマ内の構図を固定',v.lockFrame)}
+    <output id="camera-size" aria-label="注視点の面に写る高さとカメラの距離"></output>
     ${toggle('thirds','三分割線',state.thirds)}
     ${toggle('grid','床グリッド',state.grid)}
     </section><section>${head('照明')}

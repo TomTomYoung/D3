@@ -89,6 +89,9 @@ export async function projectFile(state,assets){
 }
 function upgrade(st){
   st.studio??=studioDefaults();
+  // Projects saved before the panel lock used a crop of the entire viewport.
+  if(st.view && typeof st.view==='object' && st.view.lockFrame===undefined)
+    st.view.lockFrame=st.view.frame==='free';
   for(const item of st.items)if(item.type==='doll'){
     item.nose??=noseDefaults();item.features??=featureDefaults();
     item.model??='classic';item.hands??=handDefaults();item.hands.digits??=handDefaults().digits;item.handOnly??=null;
@@ -101,7 +104,7 @@ function validate(st){
   const string=v=>typeof v==='string';
   if(!st||!string(st.name)||!Array.isArray(st.items)||!st.view||!triple(st.view.target))return false;
   const v=st.view;
-  if(!['free','1:1','4:3','16:9','128:91','3:4','9:16','91:128'].includes(v.frame)||
+  if(typeof v.lockFrame!=='boolean'||!['free','1:1','4:3','16:9','128:91','3:4','9:16','91:128'].includes(v.frame)||
     ![st.light,v.span,v.fov,v.yaw,v.pitch,v.roll].every(num)||v.span<=0||v.fov<=0||v.fov>=180)return false;
   const ids=new Set();
   for(const o of st.items){

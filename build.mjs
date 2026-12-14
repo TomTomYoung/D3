@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import {build} from 'esbuild';
-const js = await build({ entryPoints:['src/main.js'], bundle:true, minify:true, write:false, target:'es2020', legalComments:'inline' });
+const js = await build({ entryPoints:['src/entry.js'], bundle:true, minify:true, write:false, target:'es2020', legalComments:'inline' });
 const get = path=>readFile(path,'utf8');
 const licenses = await Promise.all(['three/LICENSE','lucide/LICENSE','webm-muxer/LICENSE'].map(file=>get('node_modules/'+file)));
 const css=await get("src/style.css");

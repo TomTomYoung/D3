@@ -102,7 +102,9 @@ export async function record(vp,state,drawFrame,progress,signal){
       drawFrame(i);
       const src=vp.renderer.domElement,dpr=vp.renderer.getPixelRatio();
       ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
-      ctx.drawImage(src,rect.x*dpr,rect.y*dpr,rect.w*dpr,rect.h*dpr,0,0,width,height);
+      // The window may have resized since recording began.
+      const area=cropRect(vp.w,vp.h,state.view.frame);
+      ctx.drawImage(src,area.x*dpr,area.y*dpr,area.w*dpr,area.h*dpr,0,0,width,height);
       const frame=new VideoFrame(canvas,{timestamp:time(i),duration:time(i+1)-time(i)});
       try{encoder.encode(frame,{keyFrame:i%fps===0});}finally{frame.close();}
       if(encoder.encodeQueueSize>6)await encoder.flush();

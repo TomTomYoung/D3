@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {joints,DEG} from './rig.js';
+import {frameMetrics} from './framing.js';
 import {clamp,cropRect,solveIK,world} from './viewport.js';
 import {$,selected} from './ui.js';
 
@@ -89,14 +90,14 @@ export function fit(vp,view,item){
   if(box.isEmpty())return;
   view.target=box.getCenter(vec()).toArray();
   const inv=vp.camera.quaternion.clone().invert(),size=box.getSize(vec());
-  const rect=cropRect(vp.w,vp.h,view.frame);
+  const {ratio,tangent,heightPerSpan}=frameMetrics(view,vp.w/vp.h);
   let span=5;
   for(let i=0;i<8;i++){
     const pt=size.clone().multiply(new T.Vector3(i&1?.5:-.5,i&2?.5:-.5,i&4?.5:-.5)).applyQuaternion(inv);
-    const f=view.ortho?0:pt.z*Math.tan(DEG*view.fov/2);
-    span=Math.max(span,2.18*(Math.abs(pt.x)*vp.h/rect.w+f),2.18*(Math.abs(pt.y)*vp.h/rect.h+f));
+    const f=view.ortho?0:pt.z*tangent;
+    span=Math.max(span,2.18*Math.max(Math.abs(pt.x)/ratio,Math.abs(pt.y))+2*f);
   }
-  view.span=clamp(span*Math.min(1,vp.w/vp.h/.83),8,1500);
+  view.span=clamp(span/heightPerSpan,8,1500);
 }
 export function interact(vp,ui,api){
   const canvas=$('viewport'),pointers=new Map();
@@ -171,7 +172,7 @@ export function interact(vp,ui,api){
       view.target=vec().fromArray(view.target).sub(projectDrag(p,point,plane)).toArray();
     }else if(mode==='move'){
       const v=projectDrag(p,point,plane);
-      if(e.shiftKey)v.set(0,0,-dy*view.span/vp.h);
+      if(e.shiftKey)v.set(0,0,-dy*frameMetrics(view,vp.w/vp.h).viewportHeight/vp.h);
       item.pos=v.add(vec().fromArray(before.pos)).toArray();vp.sync(item);
     }else if(mode==='ik'){
       // Re-evaluate from the original pose for repeatable IK at any frame rate.
