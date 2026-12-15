@@ -1,6 +1,7 @@
 import * as T from 'three';
+import {applyAlchanDesign} from './alchanDesign.js';
 
-export const models={classic:'デッサン',anime:'アニメ',manga:'漫画・長身',mini:'デフォルメ'};
+export const models={classic:'デッサン',anime:'アニメ',manga:'漫画・長身',mini:'デフォルメ',alchan:'アルちゃん'};
 export const illustrated=item=>item.model!=null&&item.model!=='classic';
 export function proportions(item){
   const base=item.shape;
@@ -9,13 +10,15 @@ export function proportions(item){
   const [head,shoulder,pelvis,arm,leg,girth]={
     anime:[1.24,.94,.97,.96,1.03,.9],
     manga:[1.02,1,.96,1.1,1.18,.89],
-    mini:[1.74,.87,.93,.73,.66,.93]
+    mini:[1.74,.87,.93,.73,.66,.93],
+    alchan:[1.34,.88,.97,.94,1.01,.84]
   }[item.model];
   return {head:head*base.head,shoulders:base.shoulders*shoulder,
     pelvis:base.pelvis*pelvis,arms:arm*base.arms,legs:leg*base.legs,build:girth*base.build};
 }
 export function setModel(item,model){
   const was=illustrated(item);
+  const previous=item.model;
   item.model=model;
   if(illustrated(item)&&!was){
     item.normalLook={face:item.face.enabled,detail:item.hands.detail,color:item.color};
@@ -28,6 +31,7 @@ export function setModel(item,model){
     item.color=item.normalLook.color;
     delete item.normalLook;
   }
+  if(model==='alchan'&&previous!=='alchan')applyAlchanDesign(item);
 }
 // Two-tone cel lighting in world space. Use the same material parameters as
 // the editable costume and face, so changes also appear during playback.
@@ -67,6 +71,7 @@ const fragment=`
   #ifdef SCULPT
     uniform vec4 nose;
     uniform float inkPass;
+    uniform float noseHighlight;
   #endif
   varying vec3 vN;
   varying vec2 vUv;
@@ -75,14 +80,16 @@ const fragment=`
   uniform sampler2D atlas;
   uniform vec3 sun;
   uniform float face;
+  uniform float softLight;
   void main(){
     vec3 n=normalize(vN);
     if(!gl_FrontFacing)n=-n;
     vec3 l=normalize(mat3(viewMatrix)*sun);
     float dotNL=dot(n,l);
-    float level=smoothstep(.08,.145,dotNL);
-    float light=smoothstep(.72,.785,dotNL);
+    float level=smoothstep(mix(.08,-.28,softLight),mix(.145,.75,softLight),dotNL);
+    float light=smoothstep(mix(.72,.45,softLight),mix(.785,.95,softLight),dotNL);
     vec3 darkSide=mix(vec3(.47,.46,.58),vec3(.88,.78,.75),face);
+    darkSide=mix(darkSide,vec3(.65,.68,.76),softLight*.55);
     vec3 tone=mix(darkSide,vec3(.90,.90,.94),level)+.108*light+.058*max(0.,dotNL);
     #ifdef SCULPT
       // Give the broad planes of the face a quiet, continuous light ramp.
@@ -126,7 +133,7 @@ const fragment=`
       float accent=max(max(lower*(.73+strength*.17),rim*.71),hollow*.57)+underside*.32+ridge*(.1+.3*turn);
       tone*=mix(vec3(1.),vec3(.95,.70,.59),front*nearTip*volume*(.16+.36*turn));
       tone*=mix(vec3(1.),vec3(.66,.34,.29),front*accent);
-      tone+=front*highlight*vec3(.12,.24,.36);
+      tone+=front*highlight*vec3(.12,.24,.36)*noseHighlight;
     #endif
     vec3 color=baseColor*pigment*tone;
     #ifdef PORTRAIT
@@ -161,17 +168,23 @@ function inkMaterial(){
 export function illustrate(parts,shell){
   const mats=new Map(),ink=inkMaterial(),sun=new T.Vector3(-150,280,165);
   for(const obj of parts){
+    if(obj.userData.customMaterial)continue;
     const original=obj.material;
     if(!mats.has(original)){
-      const material=new T.ShaderMaterial({
-        vertexShader:vertex,fragmentShader:fragment,
-        vertexColors:original.vertexColors,side:original.side,
-        defines:original.map?{PORTRAIT:1,...(obj.userData.sculpt?{SCULPT:1}:{})}:{},
-        uniforms:{nose:{value:obj.userData.sculpt},inkPass:{value:0},baseColor:{value:original.color},sun:{value:sun},
-          atlas:{value:original.map},face:{value:original.map?1:original===shell?.48:0}}
-      });
-      if(original.map)material.userData.faceMap=original.map;
-      mats.set(original,material);
+      if(original.userData.flatTint){
+        const material=new T.MeshBasicMaterial({color:original.color,side:original.side});
+        material.color=original.color;mats.set(original,material);
+      }else{
+        const material=new T.ShaderMaterial({
+          vertexShader:vertex,fragmentShader:fragment,
+          vertexColors:original.vertexColors,side:original.side,
+          defines:original.map?{PORTRAIT:1,...(obj.userData.sculpt?{SCULPT:1}:{})}:{},
+          uniforms:{nose:{value:obj.userData.sculpt},inkPass:{value:0},noseHighlight:{value:original.userData.hideNoseHighlight?0:1},baseColor:{value:original.color},sun:{value:sun},
+            atlas:{value:original.map},softLight:{value:original.userData.softLight?1:0},face:{value:original.map?1:original===shell?.48:0}}
+        });
+        if(original.map)material.userData.faceMap=original.map;
+        mats.set(original,material);
+      }
     }
     obj.material=mats.get(original);
     // Outlines only on solid surfaces. The thin eyelids and fabric ribbons
