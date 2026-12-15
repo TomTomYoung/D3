@@ -9,7 +9,7 @@ export function dimensions(sex,build){
     full:[1.03,1.06,1.15,1,.98,1.28],petite:[1.05,.94,.94,.87,.83,.92],tall:[.96,1.02,1.01,1.13,1.17,.98]}[build];
   return Object.fromEntries(['head','shoulders','pelvis','arms','legs','build'].map((k,i)=>[k,Math.min(1.3,Math.max(.75,Math.round(100*base[i]*variant[i])/100))]));
 }
-export const tops={none:'なし',tee:'半袖 T シャツ',shirt:'長袖シャツ',hood:'パーカー',jacket:'ブレザー'};
+export const tops={none:'なし',tee:'半袖 T シャツ',shirt:'長袖シャツ',hood:'パーカー',jacket:'ブレザー',highneck:'ハイネック＋上着'};
 export const bottoms={none:'なし',shorts:'ショートパンツ',pants:'ロングパンツ',skirt:'プリーツスカート'};
 export const sets={
   plain:['素体','none','none',false,'#f3eee7','#35435a','#545361'],
@@ -32,9 +32,11 @@ export function dress({item,nodes,form,ball,mesh,parts,pickable,soles,geometry})
   const mats=[],geos=[],updates=[];
   function cloth(color){
     const fabric=new T.MeshStandardMaterial({color,roughness:.9,side:T.DoubleSide});
+    if(item.model==='alchan')fabric.userData.softLight=true;
     mats.push(fabric);return fabric;
   }
   const shirt=cloth(clothes.fabric),pant=cloth(clothes.trousers),shoe=cloth(clothes.leather),accent=cloth(clothes.accent);
+  if(top==='highneck')accent.userData.flatTint=true;
   const trim=cloth('#f9f5ea'),brass=cloth('#d4b26b'),collar=cloth(clothes.fabric);
   collar.color.multiplyScalar(.64);
   const hide=(name,test=()=>true)=>{
@@ -66,7 +68,7 @@ export function dress({item,nodes,form,ball,mesh,parts,pickable,soles,geometry})
   const pos=(bone,x,y,z)=>new T.Vector3(x,y,z).applyMatrix4(nodes[bone].matrixWorld);
   const ring=(bone,y,w,d,offset=0)=>(angle)=>pos(bone,Math.sin(angle)*w,y,offset+Math.cos(angle)*d);
   const tube=(bone,material,rows,n=40)=>clothSurface(nodes[bone],material,rows.length,n,(i,j)=>rows[i](j*Math.PI*2/n));
-  const suit=top==='jacket',long=suit||top==='hood'||top==='shirt';
+  const suit=top==='jacket',long=suit||top==='hood'||top==='shirt'||top==='highneck';
   if(top!=='none'){
     for(const id of ['chest','waist','Rclav','Lclav'])hide(id);
     const ease=top==='hood'?1.09:1;
@@ -79,7 +81,13 @@ export function dress({item,nodes,form,ball,mesh,parts,pickable,soles,geometry})
       ring('chest',25.5,15*W*ease,8.3*B),ring('chest',27.7,6.3,6)];
     tube('chest',shirt,rows);
     tube('chest',collar,[rows[0],ring('hip',bottom==='skirt'?8:5.4,hemWidth+.16,13.55*B*ease,-.3)]);
-    form(nodes.chest,'neckline',[[26,7.4,7.4],[27.9,6.75,6.5],[28.5,5.3,5.3]],suit?trim:collar);
+    form(nodes.chest,'neckline',[[26,7.4,7.4],[27.9,6.75,6.5],[28.5,5.3,5.3]],top==='highneck'?accent:suit?trim:collar);
+    if(top==='highneck'){
+      const short=item.model==='alchan',length=short?4.4:8.6;
+      form(nodes.neck,'highCollar'+short,[[.6,5.7,5.6],[length*.40,5.65,5.58],[length*.78,5.45,5.35],[length,5.3,5.2]],accent);
+      for(let i=0;i<3;i++)form(nodes.neck,'collarRib'+short+i,
+        [[1.3+i*length*.23,5.69-i*.11,5.62-i*.11],[1.38+i*length*.23,5.69-i*.11,5.62-i*.11]],collar);
+    }
     const ribbon=(material,sections)=>{
       clothSurface(nodes.chest,material,sections.length,5,(i,j)=>{
         const [k,left,right,lift]=sections[i],a=left+(right-left)*j/4;
@@ -101,6 +109,13 @@ export function dress({item,nodes,form,ball,mesh,parts,pickable,soles,geometry})
           updates.push(()=>btn.position.copy(nodes.chest.worldToLocal(rows[k](0))).z+=.45);
         }
       }
+    }
+    if(top==='highneck'){
+      ribbon(accent,[[3,-.05,.05,.3],[4,-.14,.14,.31],[5,-.21,.21,.32],
+        [6,-.26,.26,.33],[7,-.31,.31,.35],[8,-.39,.39,.36],[9,-.68,.68,.40]]);
+      for(const d of [-1,1])ribbon(trim,[[3,d*.05,d*.075,.42],[4,d*.14,d*.18,.43],
+        [5,d*.21,d*.25,.44],[6,d*.26,d*.30,.45],[7,d*.31,d*.35,.46],
+        [8,d*.39,d*.44,.47],[9,d*.68,d*.75,.49]]);
     }
     if(top==='hood'){
       ball(nodes.chest,0,24,-8.1,14*W,8,8,shirt);

@@ -1,4 +1,5 @@
 import {makeEars} from './ears.js';
+import {makeAlchanFace} from './alchanFace.js';
 import {handDefaults,buildHand,newHandParts} from './hands.js';
 import {sculptFace} from './sculpt.js';
 import {featureDefaults,noseDefaults} from './features.js';
@@ -220,8 +221,9 @@ export function createRig(item){
     [[.8,11.9,8.45],[4,13.4,9.5],[10,16.8,11,1.45],[14,17.6,12.5,1.86],[18,17.7,11.8,1.05],[22,16.3,9.85],[24,13.8,8.5],[26,8.9,6.7],[27,6,5.9]]:[[.8,12.2,8.6],[3,13.5,9.5],[9,15.9,10.9,.1],[15,17.4,11.5,.5],[19,17.9,11,.5],[22,17.2,9.6],[24,14.2,8.6],[26,9,6.8],[27,6.1,5.9]]).scale.set(W,1,B);
   const neck=node('neck',chest,0,26);
   ball(neck,0,1,0,5.6,3.3,5.4,hinge);
-  form(neck,'neck',[[1.6,5.3,5.1],[5,4.8,4.6,.2],[10,4.5,4.8,1]]);
-  const head=node('head',neck,0,styled?9:10,.8);
+  const shortNeck=item.model==='alchan';
+  form(neck,shortNeck?'alchanNeck':'neck',[[1.6,5.3,5.1],[shortNeck?3:5,4.8,4.6,.2],[shortNeck?5.4:10,4.5,4.8,1]]);
+  const head=node('head',neck,0,shortNeck?6:styled?9:10,.8);
   head.scale.setScalar(sh.head);
   if(styled)ball(head,0,1.72,.1,3.72,3.42,3.91,hinge);
   else ball(head,0,0,0,4.3,4.2,4.4,hinge);
@@ -294,7 +296,9 @@ export function createRig(item){
     soles.push(heel,front);
   }
   const clothes=dress({item:{...item,shape:sh},nodes,form,mesh,ball,parts,pickable,soles,geometry});
-  const face=item.face?.enabled&&typeof document!=='undefined'?makeFace({item,head,skullMesh,mesh,ball,geometry,shell}):null;
+  const face=item.face?.enabled&&typeof document!=='undefined'?
+    (item.model==='alchan'?makeAlchanFace({item,head,skullMesh,mesh,shell,sculpt}):
+      makeFace({item,head,skullMesh,mesh,ball,geometry,shell})):null;
   const ink=styled?illustrate(parts,shell):null;
   const sync=(motion={})=>{
     root.scale.setScalar(item.size);

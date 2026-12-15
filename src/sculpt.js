@@ -8,7 +8,8 @@ const styles={
   // Face breadth, tip height above chin pivot, relief, width, bridge
   anime:[1,5.57,1.83,1,1],
   manga:[.96,5.37,2.06,1.03,1.18],
-  mini:[1.075,5.77,1.34,.91,.79]
+  mini:[1.075,5.77,1.34,.91,.79],
+  alchan:[1,5.57,1.83,1,1]
 };
 
 // Horizontal sections, from the chin up. Coordinates are in head-local cm.
@@ -136,6 +137,17 @@ export function sculptFace(item){
       new T.Vector3().fromBufferAttribute(position,j),-find(j-1)/(find(j)-find(j-1)));
   }
   const temple=(y,z)=>atHeight(y,row=>across(row,j=>z-position.getZ(j))).x;
+  const surface=(x,y)=>{
+    const p=atHeight(T.MathUtils.clamp(y,-1.6,19.9),row=>{
+      const start=row*step+cols/2;
+      let j=start+1;
+      while(j<start+cols/2 && position.getX(j)<Math.abs(x) && position.getX(j)>position.getX(j-1))j++;
+      const a=new T.Vector3().fromBufferAttribute(position,j-1),b=new T.Vector3().fromBufferAttribute(position,j);
+      if(b.x<=a.x)return a;
+      return a.lerp(b,T.MathUtils.clamp((Math.abs(x)-a.x)/(b.x-a.x),0,1));
+    });
+    p.x*=x<0?-1:1;return p;
+  };
   function sync(){
     const {jaw,cheek,eye,brow,mouth}=item.features;
     const nextShape=JSON.stringify([jaw,cheek,eye,brow,mouth]);
@@ -184,7 +196,7 @@ export function sculptFace(item){
     return [midline,eyes].map(points=>new T.TubeGeometry(new T.CatmullRomCurve3(points),136,.064,6,false));
   }
   sync();
-  return {geometry:g,params,tip,eyes,temple,sync,guides};
+  return {geometry:g,params,tip,eyes,temple,surface,sync,guides};
 }
 
 // Work in the head's basis so a posed or tilted character can be checked

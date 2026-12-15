@@ -1,4 +1,5 @@
 import {reachState} from './cameraStudy.js';
+import {newAlchan} from './alchan.js';
 import {frameMetrics} from './framing.js';
 import {focusFace} from './sculpt.js';
 import {noseDefaults,applyFacePreset,featureDefaults} from './features.js';
@@ -19,6 +20,10 @@ import {output} from './export.js';
 const query=new URLSearchParams(location.search);
 const study=query.get('example')==='reach';
 let state=study?reachState(Object.fromEntries(query)):initialState(),assets=new Map(),vp,thumbs={},before,noticeTimer,wheelTimer,renderId;
+if(query.get('example')==='alchan'){
+  state.name='アルちゃん・標準モデル';state.items=[newAlchan(1)];
+  Object.assign(state.view,{target:[0,100,0],yaw:-10,pitch:3,span:205,fov:30});
+}
 const ui={joint:'Relbow',side:'R',digit:1,tab:study?'camera':'pose',tool:'select',hotspots:[],full:false};
 const undo=[],redo=[];
 const current=()=>selected(state);
@@ -361,7 +366,7 @@ async function action(key){
     properties(state,ui,true);tools(state,ui);render();return;
   }
   edit(()=>{
-    if(['add','addAnime','addHand','remove','duplicate','preset','neutral','set','portrait'].includes(cmd)||(cmd==='studio'&&!item?.handOnly)){
+    if(['add','addAnime','addAlchan','addHand','remove','duplicate','preset','neutral','set','portrait'].includes(cmd)||(cmd==='studio'&&!item?.handOnly)){
       if(ui.returnView&&!item?.handOnly&&ui.returnView.id===item?.id)Object.assign(view,ui.returnView.view);
       ui.returnView=null;ui.faceView=null;delete view.hand;
     }
@@ -426,6 +431,12 @@ async function action(key){
         break;
       case 'visible':{
         const obj=state.items.find(o=>o.id===+arg);obj.visible=!obj.visible;break;
+      }
+      case 'addAlchan':{
+        const id=nextId(),obj=newAlchan(id),others=state.items.filter(o=>o.angles);
+        obj.pos[0]=Math.max(0,...others.map(o=>o.pos[0]))+(others.length?165:0);
+        Object.assign(view,defaultView('stand'),{target:[obj.pos[0],100,0],yaw:-10,pitch:3,span:205,fov:30,frame:view.frame,lockFrame:view.lockFrame});
+        state.items.push(obj);state.selected=id;ui.tab='face';ui.tool='select';setJoint('head');closeDrawer();break;
       }
       case 'addHand':case 'addAnime':{
         const id=nextId(),hand=cmd==='addHand',obj=newDoll(id,hand?'stand':'wave');
