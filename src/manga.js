@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {applyAlchanDesign} from './alchanDesign.js';
 
-export const models={classic:'デッサン',anime:'アニメ',manga:'漫画・長身',mini:'デフォルメ',alchan:'アルちゃん'};
+export const models={classic:'デッサン',anime:'アニメ',manga:'漫画・長身',mini:'デフォルメ',alchan:'アルちゃん ポンコツ１'};
 export const illustrated=item=>item.model!=null&&item.model!=='classic';
 export function proportions(item){
   const base=item.shape;

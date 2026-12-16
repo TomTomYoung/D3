@@ -257,3 +257,4 @@ body.recording #feedback{display:block;color:white}
 #camera-size{display:block;color:#ffbc91;font-size:12px;line-height:1.6;font-variant-numeric:tabular-nums;margin:10px 0}
 body.camera-preview{display:block;background:#edf3ef}
 body.camera-preview #viewport{display:block;width:100%;height:100%;background:transparent}
+.original-alchan-link{display:block;width:100%;padding:10px 12px;border:1px solid #557e8d;border-radius:7px;background:#253c48;color:#d8f0fb;text-decoration:none;text-align:center;font-size:12px}.original-alchan-link:hover{background:#345568}

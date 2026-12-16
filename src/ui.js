@@ -30,7 +30,8 @@ export function scene(state,thumbs){
     `<div class="layers">${state.items.map(obj=>`<div class="layer ${active(obj===item)} ${!obj.visible?'hidden-layer':''}">
       <button data-do="select:${obj.id}" title="${esc(obj.name)}">${i(obj.handOnly?'Hand':obj.type==='doll'?'PersonStanding':'Box',19)}<span>${esc(obj.name)}</span></button>
       ${b('visible:'+obj.id,obj.visible?'Eye':'EyeOff',obj.visible?'非表示':'表示','mini')}</div>`).join('')}</div>
-      <div class="locations add-ons">${b('addAlchan','Sparkles','アルちゃんの標準モデルを追加','raised','アルちゃん＋')}${b('addAnime','Smile','アニメ素体を追加','raised','アニメ＋')}${b('addHand','Hand','詳細な手を単体で追加','raised','詳細手＋')}</div>
+      <div class="locations add-ons"><a class="original-alchan-link" href="alchan-original.html">アルちゃん 新作スタジオ</a></div>
+      <div class="locations add-ons">${b('addAlchan','Sparkles','保存した旧アルちゃん ポンコツ１を追加','raised','ポンコツ１＋')}${b('addAnime','Smile','アニメ素体を追加','raised','アニメ＋')}${b('addHand','Hand','詳細な手を単体で追加','raised','詳細手＋')}</div>
       <div class="locations">${[['room','House','部屋'],['classroom','School','教室']].map(([k,img,t])=>b('set:'+k,img,t+'を配置','raised'+active(state.items.some(o=>o.layout===k&&o.visible)),t)).join('')}</div>
       <button class="load" title="GLB・glTF・OBJ と関連ファイルを一緒に選択" data-do="import">${i('FileBox')}背景を読み込む</button>`;
   const scroll=$('presets').scrollTop;
