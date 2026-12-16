@@ -8,13 +8,18 @@
 
 ## アルちゃん
 
-**[アルちゃんの標準モデルを開く](https://tomtomyoung.github.io/D3/?example=alchan)**。作者が指定した左端の肖像を基準に、丸い青色のショートボブ、青緑の瞳、小さな鼻、穏やかな表情をモデル化しました。既存のシーンには「アルちゃん＋」で追加できます。
+**[アルちゃん 新作スタジオを開く](https://tomtomyoung.github.io/D3/alchan-original.html)**。指定された左の青髪ポートレートを基準に、顔・丸い短いボブ・グレーのハイネックから続く上半身を新しく制作しています。現在は制作中で、全身の完成版ではありません。
 
-灰色のハイネックに、ホームページ版と合わせた白灰の長袖上着、紺のパンツを組み合わせています。元画像に写っていない服の部分は制作上の補完です。顔立ちと衣装は通常の D3 操作で編集できます。
+新作スタジオでは、顔と上半身の表示、まばたき、口の開き、説明・指し示し・手振りを確認し、透明背景のPNGとモデルのGLBを保存できます。`alchan-original.html` はモデルと原画を内蔵し、ダウンロード後も通信なしで開けます。配布データはgzipで圧縮し、保存ボタンでは元と同じGLBを得られます。
 
-![アルちゃんの標準モデル](docs/alchan-portrait.png)
+最初のD3実装は、ユーザーが名付けた **ポンコツ１** として保存しています。D3本体の「ポンコツ１＋」と [従来の見本シーン](https://tomtomyoung.github.io/D3/?example=alchan) はこの保存版です。
 
-まばたき、音量入力による口パク、挨拶、説明、指し示しの動きに対応します。動画やウェブ教材には D3 本体と同じモデルを含む `alchan-model.js` を読み込めます。[外見の基準と API](docs/alchan.md)、[編集用の見本シーン](examples/alchan.d3.json)を用意しました。
+| 版 | 説明 | 動画・Web用API |
+| --- | --- | --- |
+| 新作・制作中の上半身 | [外見の基準と新API](docs/alchan.md) | `alchan-original-model.js` |
+| ポンコツ１・最初のD3モデルの保存版 | [保存版の記録](docs/alchan-ponkotsu-1.md) | `alchan-model.js` |
+
+新作の生成ソースは [model-source/alchan-original](model-source/alchan-original/README.md) にあります。提供されたVRM/VROIDの形状や素材は転用していません。
 
 ## アニメ・漫画の素体
 
@@ -155,7 +160,7 @@ Tab でパネル切り替え、Ctrl+Z で元に戻す、Ctrl+Y でやり直し�
 
 ## 開発とテスト
 
-Node.js と npm で次のコマンドを実行します。ソースは `src/` 内にあり、ビルド結果の `index.html` には Three.js、Lucide、webm-muxer、CSS とライセンス情報も入ります。
+Node.js と npm で次のコマンドを実行します。ソースは `src/` 内にあり、ビルド結果の `index.html` には Three.js、Lucide、webm-muxer、CSS とライセンス情報も入ります。新作アルちゃん用の `alchan-original.html` と `alchan-original-model.js`、保存版用の `alchan-model.js` も同時に生成します。
 
 ```sh
 npm ci

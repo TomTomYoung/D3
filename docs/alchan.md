@@ -1,70 +1,105 @@
-# アルちゃん標準モデル
+# アルちゃんの新作と保存版
 
-作者が指定した3枚の参考のうち、左端の青いショートヘアの肖像を基準にした D3 のキャラクターモデルです。丸い短いボブ、斜めに流れる前髪、大きな青緑の瞳、小さな鼻と穏やかな口元を採用しています。尖った髪のデフォルメ版とピンクの Alt シャツは、この標準モデルの外見には使っていません。
+**[アルちゃん 新作スタジオを開く](https://tomtomyoung.github.io/D3/alchan-original.html)**
 
-[標準モデルを D3 で開く](https://tomtomyoung.github.io/D3/?example=alchan)。既存のシーンには左側の「アルちゃん＋」で追加できます。「体型」→「描画スタイル」でも選べます。
+ユーザーが指定した左の青髪ポートレートを基準に、新しく作っている3Dモデルです。短い丸いボブ、薄く重なる前髪、青緑の瞳、穏やかな顔、グレーのハイネックを制作しています。現在は顔・髪・手を含む上半身の制作段階です。全身の完成版ではありません。
 
-![標準モデルの顔](alchan-portrait.png)
+最初のD3実装は、ユーザーが命名した **ポンコツ１** として保存しています。D3本体の「ポンコツ１＋」と従来のシーンはこの保存版を使います。
 
-## 画像にある形と、モデル用に補った形
+| 版 | 開く場所 | 説明・API |
+| --- | --- | --- |
+| 新作・制作中の上半身 | [新作スタジオ](https://tomtomyoung.github.io/D3/alchan-original.html) | このページ、`alchan-original-model.js` |
+| ポンコツ１・最初のD3モデルの保存版 | [保存版の見本シーン](https://tomtomyoung.github.io/D3/?example=alchan) | [保存版の記録](alchan-ponkotsu-1.md)、`alchan-model.js` |
 
-参考で確認できるのは主に顔、髪、灰色のハイネックです。前髪は一枚の板にせず、丸い頭部に沿って曲がる複数の毛束にしています。輪郭の大きな外ハネや大きな頭部装飾は加えていません。
+## スタジオの操作
 
-参考画像の外にある胴体と下半身は、ホームページ版に合わせた制作上の補完です。白灰の長袖上着、灰色の短いハイネック、紺の長ズボン、チャコールの靴を使っています。この服装を参考画像に描かれていた事実として扱いません。体型と衣装は D3 の通常の操作で変更できます。
+顔と上半身の表示を切り替え、正面・斜め・横・後ろから形を確認できます。ドラッグで回転、ホイールで拡大・縮小します。「動き」では自然な立ち姿、説明、指し示し、手振りを確認できます。再生位置を動かすと、同じ時刻の姿勢を再現できます。
 
-キャラクターの初期値は `src/alchanDesign.js` にまとめています。髪の基本色は `#659cce`、瞳は `#28cfce`、肌は `#ffe0cf`。実際の画面には陰影とハイライトが加わります。
+左右のまばたきと口の開きは、それぞれのスライダーでも調整できます。左右はアルちゃん本人の向きです。PNGは現在の画面を透明背景で保存します。GLBは内蔵データを展開し、元と同じモデルを保存します。配布時のgzip圧縮は形状、動作、画質を変更しません。GLBの保存には現在の操作をアニメーションクリップに焼き込む処理はありません。
 
-## 顔と髪の構造
+`alchan-original.html` はモデル、テクスチャ、原画、表示コードを内蔵した単独HTMLです。保存したファイルをChromeやEdgeで直接開けます。使用時に外部CDNへアクセスする必要はありません。WebGL 2が必要です。
 
-頭部は既存の顎、頬、鼻筋、鼻先、目の周囲、眉の隆起、口元を持つ連続したメッシュです。鼻を顔に貼ったマークで代用していません。正面では鼻の白い点を描かず、斜めや横顔で鼻梁と先端の形が読める陰影にしています。
+## 外見の基準と今回作った範囲
 
-白目、まぶた、眉、口の内側と上下の唇は、頭部の実際の曲面に沿う別のメッシュです。瞳は白目の曲面上にシェーダーで描きます。視線とまばたきで顔の正面に貼った板を動かす方式ではありません。まばたきでは同じ虹彩をまぶたが隠すので、瞳を縦に押し潰しません。上まぶたは虹彩上部にかかる低めのアーモンド形、光点は小さい2箇所です。
+![標準として指定された左の原画](../assets/alchan-standard-left.webp)
 
-開いた口には口腔、上の歯、舌と唇の曲面があります。口パクは顎全体を変形させるものではなく、口の開きと唇の位置を変える仕組みです。顔立ちのスライダーで変えた形に、目と口の曲面も追従します。
+原画は顔・髪・襟の基準です。原画の外に続く肩、胸、腰、腕、手は、動画で説明するために今回新しく設計した部分です。服はシンプルなグレーの長袖ニットにしています。提供されたVRM/VROIDの身体、白い服、袖、装飾、形状、テクスチャ、設定値を転用していません。
 
-## 動画・ウェブ教材用の共通 API
+顔は目や口の開口部を持つ連続面で、表情は実メッシュのモーフターゲットです。髪は丸いボブの下地と薄い曲面の重なりを持ち、前髪の長さと流れを個別に作っています。服は襟から肩、胴、袖まで接続した面です。手は掌と5本の指を一体の皮膚面として作っています。
 
-公開用の `alchan-model.js` は、D3 本体と同じ `src/alchan.js` からビルドします。Three.js 0.180.0 を含む ES module です。外部 CDN への接続やモデル素材のダウンロードは行いません。リグの単位は cm、Y が上、Z が人物の正面です。
+骨格は41骨です。胴、首、頭、上腕、前腕、手に加え、親指を含む各指に3つの関節を持ちます。脚、靴、歩行などの全身モーションはまだありません。髪の先や根元の細かさ、表情、極端なポーズの変形には引き続き調整が必要です。
+
+## 動画・Web教材用の新API
+
+`alchan-original-model.js` はThree.js、GLTFLoader、表示材質と新作の動作処理をまとめたES moduleです。モデルはgzipで圧縮した [assets/alchan-original-presenter.glb.gz](../assets/alchan-original-presenter.glb.gz) を読み込みます。ブラウザー標準の `DecompressionStream` で展開し、元のGLBとして扱います。単独HTMLとは異なり、APIからURLでモデルを読むページはHTTPで配信してください。自分で読み込んだ `ArrayBuffer` を渡すこともできます。
 
 ```js
 import {
   THREE,
-  createAlchanModel,
-  updateAlchanPose
-} from './alchan-model.js';
+  loadOriginalAlchan,
+  updateOriginalAlchan
+} from './alchan-original-model.js';
 
-const model = createAlchanModel({
-  id: 1,
-  position: [0, 0, 0],
-  scale: 1
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  alpha: true
 });
+renderer.setSize(960, 960);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+document.body.append(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 100);
+camera.position.set(0, -0.8, 15);
+camera.lookAt(0, -0.8, 0);
+scene.add(new THREE.HemisphereLight(0xfff8f3, 0xdde6f3, 1.2));
+
+const model = await loadOriginalAlchan(
+  './assets/alchan-original-presenter.glb.gz'
+);
 scene.add(model.root);
 
-// 音声の再生位置を seconds、音量包絡を amplitude にする。
-updateAlchanPose(model, seconds, {
-  speech: amplitude,            // 0〜1
-  gesture: 'explain',           // idle / explain / point / wave
-  gestureAmount: 0.82,          // 0〜1
-  gazeX: -0.1,                  // -1〜1、画面左へ
-  gazeY: 0                     // -1〜1
+renderer.setAnimationLoop(milliseconds => {
+  updateOriginalAlchan(model, milliseconds / 1000, {
+    gesture: 'explain',       // idle / explain / point / wave
+    gestureAmount: 0.7,       // 0〜1
+    speech: 0,               // 呼び出し側で用意した音量など、0〜1
+    gazeX: 0,                // -1〜1
+    gazeY: 0                 // -1〜1
+  });
+  renderer.render(scene, camera);
 });
-renderer.render(scene, camera);
 ```
 
-`createAlchanModel()` は `root`、`item`、`nodes`、`update(time, controls)`、`sync(motion)`、`dispose()` を返します。`root` をシーンへ追加し、撮影を終えたら取り除いて `dispose()` を呼びます。`THREE` も同じモジュールから取得できます。
+`loadOriginalAlchan(source, options)` の `source` はモデルのURLまたは `ArrayBuffer` です。gzipの先頭バイトを判定するため、圧縮済みのURL・バッファと、通常のGLB URL・バッファのどちらも受け取れます。既定ではイラスト調の材質を使い、`blink_L`、`blink_R`、`mouth_A` の3つの表情があることを確認します。返されるモデルには `root`、`bones`、`face`、`setFacePose()`、`update()`、`reset()`、`dispose()` があります。
 
-`speech` は呼び出し側が渡す正規化された音量です。音声を読んだり、マイクに接続したり、会話を生成する処理はモデルに含めていません。0で口を閉じ、1に近づくほど大きく開きます。ナレーションの波形から音量包絡を作り、映像と同じ時刻の値を渡すと口の動きを同期できます。
+`updateOriginalAlchan(model, seconds, controls)` は時刻と操作値から姿勢を更新します。`speech` は0〜1の数値を呼び出し側が用意します。音声合成やマイク入力は行いません。ナレーションの音量包絡を同じ時刻で渡すと口の動きに使用できます。`blink` を省略すると時刻に基づいてまばたきし、0で開眼、1で閉眼を指定できます。
 
-`blink` を省くと時刻に基づいてまばたきします。0を渡すと開眼、1なら閉眼です。動きは描画回数に依存せず、同じ時刻と引数から同じ姿勢が得られるため、フレーム単位の動画出力にも使えます。胸と頭は小さく動き、髪にもわずかな揺れを加えます。
+固定した表情を使う場合は、姿勢更新の後に次のように指定します。
 
-挨拶の `wave` は肘を曲げ、頬の横に手を上げます。`point` は胸の横で人差し指を出し、`explain` は胸の前で手のひらを開きます。画面の端へ腕を大きく伸ばさない設定です。挨拶は `gestureAmount: 1`、説明は `0.82` が標準です。
+```js
+updateOriginalAlchan(model, seconds, {gesture: 'idle', blink: 0});
+model.setFacePose({blink_L: 1, blink_R: 0, mouth_A: 0.25});
+```
 
-![斜めを向いて説明するモデル](alchan-speaking.png)
+GLBではYが上、Zが前です。新作の制作寸法をそのまま使用しており、従来の保存版APIのcm単位と同一ではありません。終了時は描画ループを止め、シーンから `model.root` を除き、`model.dispose()` と `renderer.dispose()` を呼びます。
 
-## 保存と検証
+## ソースとビルド
 
-[編集できる見本シーン](../examples/alchan.d3.json) は、D3 の「開く」で読み込みます。スタジオに挨拶、説明、指し示しのキーを持ちます。モデル種類、顔立ち、髪、衣装、表情と関節角は通常の `.d3.json` に保存されます。GLB の読み込みは既存機能ですが、この版ではモデルを GLB へ書き出す機能は追加していません。
+新作の表示コードは `src/originalAlchan/`、モデルの生成ソースは [model-source/alchan-original](../model-source/alchan-original/README.md) にあります。表示処理と形状の生成を別々に再現できます。
 
-`npm test` は既存のリグ・顔・衣装・構図のテストに加え、アルちゃんの保存と復元、4種類のジェスチャーの関節範囲と時刻再現性、顔の端をサンプリングしたときの有限座標を検証します。
+```sh
+npm ci
+npm run build
+```
 
-`npm run alchan` は実際の Chromium で公開用モジュールを描き、音量入力による口の開き、まばたきでの白目の遮蔽、手の位置の変化を調べます。D3 上の追加、表情変更、保存・再読み込み、390px幅の操作表示も確認します。`CHROME_PATH` で Chromium 実行ファイルを指定できます。
+`build.mjs` は従来のD3と保存版APIに加え、`alchan-original.html` と `alchan-original-model.js` を生成します。`assets/alchan-original-presenter.glb` がローカルにあれば、Node標準のzlibでgzipを再生成します。なければ収録済みの `.glb.gz` を使います。生のGLBはGitの追跡対象から外し、編集用の生成ファイルとして扱います。使用するJavaScript依存は既存のThree.jsとesbuildです。モデルの生成ソース、UV、灰青のアトラス、骨格と変形の記録も同じリポジトリに残しています。
+
+## 公開用ページの確認
+
+```sh
+npm run alchan-original
+```
+
+この確認ではD3の新作スタジオへのリンクを開き、通信を止めたブラウザーで単独HTMLのモデルが読み込まれることを調べます。GLB保存ボタンから得たファイルが元の13,293,632 bytesとSHA-256で一致すること、圧縮済みURLと通常URLのどちらも読めることも確認します。Chromiumの場所を指定する場合は `CHROME_PATH` を使います。ブラウザー検証には、このプロジェクトに既にあるPlaywright Coreを使います。

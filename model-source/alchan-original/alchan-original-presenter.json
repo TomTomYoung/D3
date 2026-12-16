@@ -1,0 +1,344 @@
+{
+  "title": "アルちゃん 新作の上半身モデル",
+  "stage": "Original detailed face and layered bob with authored color materials; facial animation and body are still in production.",
+  "authorship": "Newly authored analytic face, layered bob panels, skin vertex colors and generated original hair atlas. Supplied VRM/VROID and preserved ponkotsu assets are not used as geometry or texture inputs.",
+  "anchors": {
+    "crown": [
+      0,
+      0.078,
+      2.3
+    ],
+    "temple_L": [
+      -0.855,
+      -0.12,
+      1.18977919
+    ],
+    "temple_R": [
+      0.855,
+      -0.12,
+      1.18977919
+    ],
+    "ear_top_L": [
+      -0.9,
+      0.005,
+      1.02673128
+    ],
+    "ear_top_R": [
+      0.9,
+      0.005,
+      1.02673128
+    ],
+    "nape": [
+      0,
+      0.4,
+      0.24107399
+    ],
+    "eye_outer_L": [
+      -0.701,
+      -0.4284776177452709,
+      0.938
+    ],
+    "eye_outer_R": [
+      0.701,
+      -0.4284776177452709,
+      0.938
+    ]
+  },
+  "objects": [
+    {
+      "name": "Integrated face and skull",
+      "vertices": 25640,
+      "faces": 41732
+    },
+    {
+      "name": "Recessed sclera R",
+      "vertices": 385,
+      "faces": 384
+    },
+    {
+      "name": "Turquoise iris R",
+      "vertices": 1345,
+      "faces": 1344
+    },
+    {
+      "name": "Vertical pupil R",
+      "vertices": 321,
+      "faces": 320
+    },
+    {
+      "name": "Eye highlight R0",
+      "vertices": 161,
+      "faces": 160
+    },
+    {
+      "name": "Eye highlight R1",
+      "vertices": 161,
+      "faces": 160
+    },
+    {
+      "name": "Upper lid line R",
+      "vertices": 52,
+      "faces": 25
+    },
+    {
+      "name": "Lower outer lid R",
+      "vertices": 22,
+      "faces": 10
+    },
+    {
+      "name": "Recessed sclera L",
+      "vertices": 385,
+      "faces": 384
+    },
+    {
+      "name": "Turquoise iris L",
+      "vertices": 1345,
+      "faces": 1344
+    },
+    {
+      "name": "Vertical pupil L",
+      "vertices": 321,
+      "faces": 320
+    },
+    {
+      "name": "Eye highlight L0",
+      "vertices": 161,
+      "faces": 160
+    },
+    {
+      "name": "Eye highlight L1",
+      "vertices": 161,
+      "faces": 160
+    },
+    {
+      "name": "Upper lid line L",
+      "vertices": 52,
+      "faces": 25
+    },
+    {
+      "name": "Lower outer lid L",
+      "vertices": 22,
+      "faces": 10
+    },
+    {
+      "name": "Ear -1",
+      "vertices": 200,
+      "faces": 160
+    },
+    {
+      "name": "Ear 1",
+      "vertices": 200,
+      "faces": 160
+    },
+    {
+      "name": "Recessed oral cavity",
+      "vertices": 385,
+      "faces": 384
+    },
+    {
+      "name": "Lower oral tongue",
+      "vertices": 65,
+      "faces": 64
+    },
+    {
+      "name": "Small upper tooth band",
+      "vertices": 50,
+      "faces": 24
+    },
+    {
+      "name": "Brow -1",
+      "vertices": 38,
+      "faces": 18
+    },
+    {
+      "name": "Brow 1",
+      "vertices": 38,
+      "faces": 18
+    },
+    {
+      "name": "hair_bob_underlayer",
+      "vertices": 4736,
+      "faces": 4608
+    },
+    {
+      "name": "hair_flow_right_side",
+      "vertices": 473,
+      "faces": 420
+    },
+    {
+      "name": "hair_flow_right_back",
+      "vertices": 473,
+      "faces": 420
+    },
+    {
+      "name": "hair_flow_back_right",
+      "vertices": 473,
+      "faces": 420
+    },
+    {
+      "name": "hair_flow_back_left",
+      "vertices": 473,
+      "faces": 420
+    },
+    {
+      "name": "hair_flow_left_back",
+      "vertices": 473,
+      "faces": 420
+    },
+    {
+      "name": "hair_flow_left_side",
+      "vertices": 473,
+      "faces": 420
+    },
+    {
+      "name": "hair_flow_nape_-1_0",
+      "vertices": 175,
+      "faces": 144
+    },
+    {
+      "name": "hair_flow_nape_-1_1",
+      "vertices": 175,
+      "faces": 144
+    },
+    {
+      "name": "hair_flow_nape_1_0",
+      "vertices": 175,
+      "faces": 144
+    },
+    {
+      "name": "hair_flow_nape_1_1",
+      "vertices": 175,
+      "faces": 144
+    },
+    {
+      "name": "hair_fringe_left_outer",
+      "vertices": 611,
+      "faces": 552
+    },
+    {
+      "name": "hair_fringe_left_sweep",
+      "vertices": 611,
+      "faces": 552
+    },
+    {
+      "name": "hair_fringe_left_inner",
+      "vertices": 752,
+      "faces": 690
+    },
+    {
+      "name": "hair_fringe_central_sweep",
+      "vertices": 752,
+      "faces": 690
+    },
+    {
+      "name": "hair_fringe_right_inner",
+      "vertices": 752,
+      "faces": 690
+    },
+    {
+      "name": "hair_fringe_right_sweep",
+      "vertices": 611,
+      "faces": 552
+    },
+    {
+      "name": "hair_fringe_right_temple",
+      "vertices": 611,
+      "faces": 552
+    },
+    {
+      "name": "hair_wisp_left_arc",
+      "vertices": 325,
+      "faces": 256
+    },
+    {
+      "name": "hair_wisp_right_arc",
+      "vertices": 325,
+      "faces": 256
+    },
+    {
+      "name": "Presenter continuous knit shirt",
+      "vertices": 2608,
+      "faces": 2484
+    },
+    {
+      "name": "Presenter neck",
+      "vertices": 384,
+      "faces": 320
+    },
+    {
+      "name": "Presenter subtle collar seam upper",
+      "vertices": 576,
+      "faces": 576
+    },
+    {
+      "name": "Presenter subtle collar seam base",
+      "vertices": 576,
+      "faces": 576
+    },
+    {
+      "name": "Presenter hand L",
+      "vertices": 10954,
+      "faces": 10952
+    },
+    {
+      "name": "Subtle nail index L",
+      "vertices": 72,
+      "faces": 56
+    },
+    {
+      "name": "Subtle nail middle L",
+      "vertices": 72,
+      "faces": 56
+    },
+    {
+      "name": "Subtle nail ring L",
+      "vertices": 72,
+      "faces": 56
+    },
+    {
+      "name": "Subtle nail little L",
+      "vertices": 72,
+      "faces": 56
+    },
+    {
+      "name": "Subtle nail thumb L",
+      "vertices": 72,
+      "faces": 56
+    },
+    {
+      "name": "Presenter hand R",
+      "vertices": 10954,
+      "faces": 10952
+    },
+    {
+      "name": "Subtle nail index R",
+      "vertices": 72,
+      "faces": 56
+    },
+    {
+      "name": "Subtle nail middle R",
+      "vertices": 72,
+      "faces": 56
+    },
+    {
+      "name": "Subtle nail ring R",
+      "vertices": 72,
+      "faces": 56
+    },
+    {
+      "name": "Subtle nail little R",
+      "vertices": 72,
+      "faces": 56
+    },
+    {
+      "name": "Subtle nail thumb R",
+      "vertices": 72,
+      "faces": 56
+    }
+  ],
+  "views": [
+    "front",
+    "oblique",
+    "profile"
+  ]
+}
